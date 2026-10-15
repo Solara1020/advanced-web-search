@@ -29,6 +29,53 @@ KEYS = [
 ]
 
 
+def verify_frontmatter(md_text):
+    """SKILL.md frontmatter 校验（YAML 闸门，发布前必过）。
+
+    2026-10 实锤事故：description 块标量正文**顶格**（未缩进）= 非法 YAML——宽松解析器
+    能过、消费方严格解析器（如 DSH 的 yaml.parse）会**静默丢弃整条 skill 且无任何报错**。
+    「验证工具与消费方不是同一个解析器时，'我这儿过了'不构成修复证据」——本闸门把这类
+    问题挡在发布前：①结构性检查（name kebab-case / description 存在 / 块标量缩进 / 行尾）；
+    ②装了 PyYAML 时做严格解析复核（软依赖，缺了不影响）。
+    返回 (problems: list[str], info: str)。"""
+    problems = []
+    if not md_text.startswith("---"):
+        return ["frontmatter 缺失（首行不是 ---）"], ""
+    m = re.match(r"^---\r?\n(.*?)\r?\n---(\r?\n|$)", md_text, re.S)
+    if not m:
+        return ["frontmatter 不闭合（找不到第二个 --- 行）"], ""
+    fm = m.group(1)
+    if "\r" in fm:
+        problems.append("frontmatter 含 CRLF 行尾（发行版统一 LF；.gitattributes 已配 eol=lf）")
+    if not re.search(r"^name:\s*[a-z0-9]+(-[a-z0-9]+)*\s*$", fm, re.M):
+        problems.append("name 缺失或非 kebab-case（须匹配 ^[a-z0-9]+(-[a-z0-9]+)*$）")
+    if re.search(r"^description:\s*[|>]", fm, re.M):
+        block = re.search(r"^description:\s*[|>][-+]?\s*\n((?:.*\n?)*?)(?=^\S|\Z)", fm, re.M)
+        if not (block and block.group(1).strip()):
+            problems.append("description 块标量正文为空或**顶格未缩进**（= 非法 YAML，历史事故类型）")
+    elif not re.search(r"^description:\s*\S", fm, re.M):
+        problems.append("description 字段缺失")
+    try:
+        import yaml
+    except ImportError:
+        return problems, ("（结构启发式通过；未装 PyYAML，跳过严格复核）" if not problems else "")
+    try:
+        data = yaml.safe_load(fm)
+        if not isinstance(data, dict):
+            problems.append("frontmatter 不是 YAML 映射（严格解析）")
+        else:
+            desc = str(data.get("description") or "")
+            if not desc:
+                problems.append("description 缺失（严格解析）")
+            elif len(desc) > 1024:
+                problems.append(f"description {len(desc)} 字符 > 1024 硬上限")
+            elif not problems:
+                return problems, f"严格解析通过（description {len(desc)} 字符）"
+    except Exception as e:
+        problems.append(f"严格 YAML 解析失败：{e}")
+    return problems, ""
+
+
 def strip_jsonc(text):
     """剥掉 JSON 里的 // 行注释（字符串感知：URL 里的 // 不受影响）。"""
     out, i, n, in_str, esc = [], 0, len(text), False, False
@@ -69,8 +116,21 @@ def dig(d, path):
 
 
 def main():
-    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     md = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    # ① frontmatter YAML 闸门（发布前必过；2026-10 顶格事故的机械防线）
+    fm_problems, fm_info = verify_frontmatter(md)
+    if fm_problems:
+        print("✗ SKILL.md frontmatter 未通过 YAML 闸门：")
+        for p in fm_problems:
+            print("   -", p)
+        sys.exit(1)
+    print(f"✓ frontmatter YAML 闸门通过：{fm_info}")
+    # ② config 样例 vs config.json 字段比对
+    cfg_path = ROOT / "config.json"
+    if not cfg_path.exists():
+        print("（未找到 config.json，跳过字段比对——用内置默认或 config.example.json 的部署属正常）")
+        return
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     m = re.search(r"```json\n(.*?)```", md, re.S)
     if not m:
         print("✗ SKILL.md 未找到 config 样例代码块（```json ... ```）")

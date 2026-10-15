@@ -1,5 +1,5 @@
 {
-  "_说明_": "可选定制层：删掉本文件或留 {} 即用全默认。命令行参数优先。密钥一律用环境变量（api_keys 段只写 env 占位，写明文会被忽略）。",
+  "_说明_": "配置模板：复制为 config.json 后按需修改（本机 config.json 不入仓库）。也可直接不建 config.json —— 全部走内置默认。命令行参数优先于本文件。密钥一律用环境变量或 secrets.json（api_keys 段只写 env 占位，写明文会被忽略并告警）。",
   "engine_priority": [
     "tavily",
     "zhipu",
@@ -26,13 +26,13 @@
     "tavily": "env",
     "dashscope": "env"
   },
-  "proxy_vpn": "http://127.0.0.1:7890",
+  "proxy_vpn": "",
   "vpn_engines": [
     "ddg_html"
   ],
   "dmxapi": {
     "base_url": "https://www.dmxapi.cn/v1",
-    "key_source": "env:DMXAPI_KEY 或 .zcode/v2/config.json 中 DMXAPI provider（运行时读取，不落盘）"
+    "key_source": "env:DMXAPI_KEY 或 secrets.json 的 dmxapi 键（运行时读取，不落盘）"
   },
   "tavily": {
     "api_base": "https://api.tavily.com",
@@ -47,7 +47,7 @@
     "enabled": true,
     "ttl_hours": 6,
     "path": "",
-    "_说明": "查询结果缓存（sqlite，默认 skill 根目录 cache.db）。命中时输出带 cache{hit,age_minutes} 元信息，时效敏感查询请 --no-cache 或调小 ttl_hours；空结果不缓存"
+    "_说明": "查询结果缓存（sqlite；默认用户级数据目录：Windows %LOCALAPPDATA%\\advanced-web-search\\cache.db、*nix ~/.cache/advanced-web-search/cache.db；path 可指到任意位置，如 skill 根 cache.db）。命中时输出带 cache{hit,age_minutes} 元信息，时效敏感查询请 --no-cache 或调小 ttl_hours；空结果不缓存"
   },
   "embed": {
     "enabled": false,
@@ -88,7 +88,7 @@
       "wiki": "wiki",
       "image-search": "image-search"
     },
-    "_说明": "智谱 MCP broker（用 secrets.json 的 zhipu key，无需另注册）。已接入服务：wiki=Wikimedia 百科词条（tool wikipediaSearch，0.01元/次）；image-search=图像搜索 5 工具（search_image 文搜图 / image_search_with_image 反向图搜 / text_search_with_image 图出处 / image_zoom_in_search_tool 区域放大 / web_search 文本网页 5条每页——最后这个与 zhipu search_std 重复，未接入引擎池）。均按次计费 0.01 元/次"
+    "_说明": "智谱 MCP broker（用 secrets.json 的 zhipu key，无需另注册）。已接入服务：wiki=Wikimedia 百科词条（tool wikipediaSearch，0.01元/次）；image-search=图像搜索 5 工具（search_image 文搜图 / image_search_with_image 反向图搜 / text_search_with_image 图出处 / image_zoom_in_search_tool 区域放大）。均按次计费 0.01 元/次"
   },
   "deep_search": {
     "planner_model": "deepseek-v4.1-flash",
@@ -97,7 +97,7 @@
     "max_engine_calls": 12,
     "rounds": 2,
     "fuse": 2,
-    "_说明": "fuse=每节点并发搜索引擎数（RRF 融合+守门分档）；大小杯暂统一 deepseek-v4.1-flash（2026-09-13 用户指令，原 qwen3.7-plus/deepseek-v4-flash）"
+    "_说明": "fuse=每节点并发搜索引擎数（RRF 融合+守门分档）；planner/writer 模型按可用的 OpenAI 兼容端点改"
   },
   "block_domains": [],
   "ocr": {
@@ -112,7 +112,7 @@
   "log_runs": {
     "enabled": true,
     "dir": "",
-    "_说明": "运行日志（JSONL，logs/runs_YYYYMM.jsonl，已 gitignore）：run_id/查询/引擎/过滤统计/耗时；默认开启，置 enabled:false 关闭"
+    "_说明": "运行日志（JSONL；默认用户级数据目录 logs/runs_YYYYMM.jsonl，dir 可指到任意位置如 skill 根 logs/）：run_id/查询/引擎/过滤统计/耗时；默认开启，置 enabled:false 关闭"
   },
   "dedupe": {
     "enabled": true,

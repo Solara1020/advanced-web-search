@@ -16,7 +16,7 @@
 输出: JSON {run_id, query, engine_used, items:[{title,url,snippet,engine,engines,consensus,ad_suspect,
            other_sources,date_source}], relevant_count, warning, cross_verify, time_filter, ad_filter,
            quality_notes, cache, rescued_via, elapsed_ms, skipped}
-       运行日志默认写 logs/runs_YYYYMM.jsonl（config.log_runs.enabled=false 可关）。
+       运行日志默认写用户级数据目录 runs_YYYYMM.jsonl（config.log_runs.dir 可改；enabled=false 可关）。
 依赖: engines.py + common.py + cache.py（requests/bs4；sqlite3 为标准库）
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 import time
 import uuid
 
-from common import load_config, normalize_url
+from common import load_config, normalize_url, user_data_dir
 import engines
 
 
@@ -36,14 +36,15 @@ def make_run_id():
 
 
 def write_run_log(run_id, result, config, elapsed_ms):
-    """运行日志（默认开，`config.log_runs.enabled=false` 关闭）：JSONL 追加到 `logs/runs_YYYYMM.jsonl`。
+    """运行日志（默认开，`config.log_runs.enabled=false` 关闭）：JSONL 追加到用户级数据目录的
+    `runs_YYYYMM.jsonl`（config.log_runs.dir 可指到任意位置，如 skill 根 logs/）。
     只记元信息（run_id/查询/引擎/过滤统计/耗时），不记密钥与正文；**任何失败静默**（日志绝不能影响搜索）。"""
     cfg = (config or {}).get("log_runs") or {}
     if cfg.get("enabled") is False:
         return
     try:
         from pathlib import Path
-        d = Path(cfg.get("dir") or (Path(__file__).resolve().parent.parent / "logs"))
+        d = Path(cfg.get("dir") or (user_data_dir() / "logs"))
         d.mkdir(parents=True, exist_ok=True)
         row = {"run_id": run_id, "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
                "query": result.get("query"), "engine_used": result.get("engine_used"),

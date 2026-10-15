@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""查询结果缓存（sqlite，默认 TTL 6 小时）。
+r"""查询结果缓存（sqlite，默认 TTL 6 小时）。
 
 用途:
   省 paid 引擎的按次费用 + 同题重复查询免重跑 --read/--rerank 等重后处理。
@@ -12,14 +12,17 @@
   put(k, payload_dict, config)  # 空结果/异常不缓存
 依赖: 仅标准库（sqlite3/hashlib/json/time）。
 说明:
-  - 默认库文件在 skill 根目录 cache.db（config.cache.path 可改）；cache.db 含查询内容，
-    **已列入 .gitignore，禁止提交/分享**。
+  - 默认库文件在**用户级数据目录**（Windows %LOCALAPPDATA%\advanced-web-search\cache.db、
+    *nix ~/.cache/advanced-web-search/cache.db；`config.cache.path` 可指到任意位置）——
+    不落 skill 安装目录：多工作区共享同一个技能安装根时缓存互不污染、升级重装不丢。
+    cache.db 含查询内容，**已列入 .gitignore，禁止提交/分享**。
   - 缓存层任何故障（库损坏/锁/磁盘）都静默返回 miss，不阻塞搜索。
   - 时效敏感查询：--no-cache 旁路，或 config.cache.ttl_hours 调小。
   - 空结果不缓存（多为瞬时反爬/引擎抖动，缓存住会误当"确实没有"）。
 """
 import hashlib
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -32,9 +35,21 @@ def _cfg(config):
             "path": c.get("path") or ""}
 
 
+def _default_cache_path():
+    """用户级缓存位置（与 common.user_data_dir 同款逻辑；本模块保持"仅标准库"独立）。"""
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")
+    return Path(base) / "advanced-web-search"
+
+
 def _db(config):
-    p = Path(_cfg(config)["path"]) if _cfg(config)["path"] \
-        else Path(__file__).resolve().parent.parent / "cache.db"
+    if _cfg(config)["path"]:
+        p = Path(_cfg(config)["path"])
+    else:
+        p = _default_cache_path() / "cache.db"
+        p.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(p), timeout=5)
     con.execute("CREATE TABLE IF NOT EXISTS cache "
                 "(k TEXT PRIMARY KEY, stored_at REAL, payload TEXT)")

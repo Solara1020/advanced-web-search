@@ -3,9 +3,10 @@
 """公共助手：config.json 读取、密钥解析、请求头与 URL 工具。
 
 密钥安全约定（重要）：
-- 读取优先级：环境变量 → secrets.json（skill 根目录，用户授权的明文密钥文件，
-  专为跨 CLI 迁移设计——整个 skill 目录拷走即带走密钥）→ 各 CLI 私有配置兜底。
-- secrets.json 含明文 key，仅限本机与私有迁移，不得提交公共仓库/共享。
+- 读取优先级：环境变量 → secrets.json（skill 根目录）→ 各 CLI 私有配置兜底。
+- secrets.json 的值支持 **"env:VAR_NAME" 指针写法**（读取时去环境变量取，不落明文）——
+  "随目录迁移"与"不明文落盘"可以兼得；直接写明文亦可，但该文件仅限本机与私有迁移，
+  不得提交公共仓库/共享。
 - config.json 的 api_keys 段只允许写 "env" 占位；写明文会被告警并忽略。
 - DMXAPI 兜底：`.zcode/v2/config.json` 中 name=DMXAPI 的 provider 段 apiKey。
 """
@@ -30,6 +31,18 @@ DMXAPI_DEFAULT = {
     "base_url": "https://www.dmxapi.cn/v1",
     "key_source": "env:DMXAPI_KEY;.zcode/v2/config.json#DMXAPI",
 }
+
+
+def user_data_dir():
+    """用户级数据目录（cache.db / 运行日志的默认位置）：
+    Windows %LOCALAPPDATA%\\advanced-web-search\\，*nix $XDG_CACHE_HOME|~/.cache/advanced-web-search/。
+    放在这里而不是 skill 安装目录——多工作区共享同一个技能安装根时，缓存与日志互不污染、
+    升级/重装技能也不丢（cache.py 内联了同款逻辑以保持"仅标准库"独立）。"""
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "advanced-web-search"
 
 
 def load_config(path=None):
@@ -91,8 +104,17 @@ def _secrets():
         return {}
 
 
+def _resolve_secret(value):
+    """secret 值解析：支持 "env:VAR_NAME" 指针（读取时去环境变量取）；其余按字面值返回。
+    这样 secrets.json 可写 {"tavily": "env:TAVILY_API_KEY"}——随目录迁移但不落明文。"""
+    v = str(value or "").strip()
+    if v.startswith("env:"):
+        return os.environ.get(v[4:].strip(), "").strip()
+    return v
+
+
 def dmxapi_key(config=None):
-    """DMXAPI key：env DMXAPI_KEY → secrets.json["dmxapi"]
+    """DMXAPI key：env DMXAPI_KEY → secrets.json["dmxapi"]（支持 "env:VAR" 指针）
     → .zcode/v2/config.json 中 DMXAPI provider 的 options.apiKey（ZCode 私有配置兜底）。
 
     实测结构（2026-08-23）：config.json 顶层键为单数 `provider`，
@@ -101,7 +123,7 @@ def dmxapi_key(config=None):
     env_val = os.environ.get("DMXAPI_KEY", "").strip()
     if env_val:
         return env_val
-    sec = str(_secrets().get("dmxapi") or "").strip()
+    sec = _resolve_secret(_secrets().get("dmxapi"))
     if sec:
         return sec
     cand = Path.home() / ".zcode" / "v2" / "config.json"
@@ -127,14 +149,14 @@ def dmxapi_key(config=None):
 
 
 def api_key(name, config=None):
-    """通用 API key 解析：env 优先 → secrets.json[name]（用户授权明文层）
+    """通用 API key 解析：env 优先 → secrets.json[name]（支持 "env:VAR" 指针；直接写明文亦可）
     → config.api_keys[name] 只接受 "env" 占位（明文一律拒绝，key 请放 secrets.json）。"""
     env_map = {"tavily": "TAVILY_API_KEY", "dashscope": "DASHSCOPE_API_KEY",
                "zhipu": "ZHIPU_API_KEY", "bocha": "BOCHA_API_KEY"}
     env_val = os.environ.get(env_map.get(name, f"{name.upper()}_API_KEY"), "").strip()
     if env_val:
         return env_val
-    sec = str(_secrets().get(name) or "").strip()
+    sec = _resolve_secret(_secrets().get(name))
     if sec:
         return sec
     if config:
