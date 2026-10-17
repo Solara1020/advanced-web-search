@@ -31,8 +31,8 @@
     "ddg_html"
   ],
   "dmxapi": {
-    "base_url": "https://www.dmxapi.cn/v1",
-    "key_source": "env:DMXAPI_KEY 或 secrets.json 的 dmxapi 键（运行时读取，不落盘）"
+    "base_url": "https://api.deepseek.com/v1",
+    "key_source": "env:DEEPSEEK_API_KEY 或 secrets.json 的 deepseek 键（运行时读取，不落盘）"
   },
   "tavily": {
     "api_base": "https://api.tavily.com",
@@ -91,8 +91,8 @@
     "_说明": "智谱 MCP broker（用 secrets.json 的 zhipu key，无需另注册）。已接入服务：wiki=Wikimedia 百科词条（tool wikipediaSearch，0.01元/次）；image-search=图像搜索 5 工具（search_image 文搜图 / image_search_with_image 反向图搜 / text_search_with_image 图出处 / image_zoom_in_search_tool 区域放大）。均按次计费 0.01 元/次"
   },
   "deep_search": {
-    "planner_model": "deepseek-v4.1-flash",
-    "writer_model": "deepseek-v4.1-flash",
+    "planner_model": "deepseek-flash",
+    "writer_model": "deepseek-flash",
     "max_llm_calls": 4,
     "max_engine_calls": 12,
     "rounds": 2,

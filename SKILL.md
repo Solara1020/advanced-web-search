@@ -20,13 +20,13 @@ description: |-
 | **B站站内数据** | `python scripts/platforms/bilibili.py card\|stat <UP主UID/空间URL>`；`view <BV号/视频URL>`（粉丝/播放/点赞/投币/竖横屏） | requests；playwright（view 风控兜底） |
 | **文搜视频（t~v）** | `python scripts/video_search_text.py "关键词" [--count N] [--out 缩略图目录]`（Bing 视频，返回真实视频 URL/来源站/上传人/上传时间，2026-09-23 新增） | requests+bs4 |
 | 文搜图 | `python scripts/image_search_text.py "关键词" [--count N] [--engine bing,baidu,zhipu] [--out 下载目录]`（双免key引擎 + 智谱 MCP 按需） | requests+bs4；智谱 key（zhipu 档） |
-| 图搜文（OCR） | `python scripts/ocr_image.py 图片路径 [--via vl\|easyocr\|tesseract] [--detail]`（默认 vl 视觉大模型，保真最高） | DMXAPI（vl）/ easyocr（本地） |
+| 图搜文（OCR） | `python scripts/ocr_image.py 图片路径 [--via vl\|easyocr\|tesseract] [--detail]`（vl 保真最高，但**当前官方通道无视觉模型 → 用 `--via easyocr` 本地免费**） | easyocr / tesseract（本地）；vl 需支持视觉的端点 |
 | 图搜图·联网（本地图） | `python scripts/similar_image_web.py 图片路径 [--engine baidu_image,yandex] [--limit N]`（**baidu_image=百度识图 Playwright 版，2026-09 实测可用**） | playwright（系统 Chrome） |
 | 图搜图·联网（公网图 URL） | `python scripts/similar_image_web.py "https://图.png" --engine zhipu_image\|zhipu_pages`；区域放大 `--engine zhipu_zoom --bbox "[x1,y1,x2,y2]"`（0.01元/次，**只吃公网可达 URL**） | 智谱 key |
 | 图搜图·本地 | `python scripts/similar_image_local.py 目标图 图片目录 [--algo dhash\|phash]` | Pillow |
-| 结果向量化/重排 | `python scripts/embed_results.py --file 结果.json --rerank "查询词"` 或 `--dedup` | requests（DMXAPI，默认关闭） |
+| 结果向量化/重排 | `python scripts/embed_results.py --file 结果.json --rerank "查询词"` 或 `--dedup` | requests（默认关闭；需支持 embedding/rerank 的端点） |
 | 网页截图 | `python scripts/screenshot_page.py URL 输出.png [--full] [--selector CSS] [--wait MS] [--width N]`；批量 `URL... --outdir 目录` | playwright（系统 Chrome） |
-| 深度研究 | `python scripts/deep_search.py "问题" [--out 报告.md] [--rounds 2]` | DMXAPI + engines |
+| 深度研究 | `python scripts/deep_search.py "问题" [--out 报告.md] [--rounds 2]` | DeepSeek 官方直连（deepseek-flash）+ engines |
 
 ## 执行顺序（多引擎自动降级）
 
@@ -79,7 +79,7 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
 - **--rerank**：`search.py "查询词" --rerank` —— **/v1/rerank 真端点**（qwen3-rerank，2026-09-12 实测 200，分数区分度好）；端点失败自动回退查询-结果余弦重排。
 - **--embed**：批量为结果附加向量，供语义去重/聚类（独立去重：`embed_results.py --dedup`，相似度 >0.92 判重）。
 - 独立用法：`python scripts/embed_results.py --file 结果.json --rerank "查询词"`。
-- key 来源：env `DMXAPI_KEY` → 自动读 `.zcode/v2/config.json` 中 DMXAPI provider（运行时读取，不落盘）。
+- key 来源：env `DEEPSEEK_API_KEY` → `secrets.json` 的 `deepseek` 键（兜底 `DMXAPI_KEY` / `.zcode` 配置；运行时读取，不落盘）。
 
 ## 查询操作符速查（Bing/Google/DDG 通用）
 
@@ -138,8 +138,8 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
   "embed": { "enabled": false, "model": "text-embedding-3-large", "batch": 50 },
   "rerank": { "enabled": false, "model": "qwen3-rerank", "topk": 20 },  // /v1/rerank 真端点，失败自动回退余弦
   "image_engines": ["zhipu_image", "baidu_image", "yandex"],  // zhipu_image 仅对公网图 URL 生效（本地文件自动跳过）
-  "deep_search": { "planner_model": "deepseek-v4.1-flash", "writer_model": "deepseek-v4.1-flash",
-                   "max_llm_calls": 4, "max_engine_calls": 12, "rounds": 2, "fuse": 2 },  // 大小杯当前统一 deepseek-v4.1-flash（2026-09-13 用户指令）
+  "deep_search": { "planner_model": "deepseek-flash", "writer_model": "deepseek-flash",
+                   "max_llm_calls": 4, "max_engine_calls": 12, "rounds": 2, "fuse": 2 },  // planner/writer 走 DeepSeek 官方直连（2026-10-15）；换模型只改这两个字段
   "log_runs": { "enabled": true },        // 运行日志（logs/runs_YYYYMM.jsonl，已 gitignore）：run_id/查询/引擎/过滤统计；false 关闭
   "dedupe": { "enabled": true, "title_threshold": 0.85 },  // 标题模糊去重合并（同事件转载折叠为"代表+other_sources"）；--no-merge 单次关
   "rescue": { "enabled": true },          // 空结果救援：初轮全空时换未尝试的池内引擎有界重试一次（输出标 rescued_via）
@@ -154,13 +154,13 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
 
 - 必需：requests、beautifulsoup4、jieba（相关性分档）
 - 增强层：scrapling[fetchers]（百度 TLS 指纹引擎 + read_page 第三层反检测；用系统 Chrome 免下 chromium：`common.find_chrome()` 自动探测）、playwright（read_page 第二层 + B站 view 兜底；需 `playwright install chromium`）、easyocr（OCR）、Pillow（本地图搜图）
-- API 层：TAVILY_API_KEY / DASHSCOPE_API_KEY 环境变量、DMXAPI key（env 或 .zcode/v2/config.json；**OCR vl 通道与 deep_search/rerank 共用**）、智谱 key（`secrets.json["zhipu"]`；**zhipu 引擎 + wiki 百科 + 图像搜索 MCP 共用，均按次计费 0.01 元起**）
+- API 层：TAVILY_API_KEY / DASHSCOPE_API_KEY 环境变量、**DeepSeek 官方 key（`DEEPSEEK_API_KEY` 或 `secrets.json["deepseek"]`；deep_search 的 planner/writer 走官方直连 `https://api.deepseek.com/v1`）**、智谱 key（`secrets.json["zhipu"]`；**zhipu 引擎 + wiki 百科 + 图像搜索 MCP 共用，均按次计费 0.01 元起**）
 
 ## 密钥存放（跨 CLI 迁移）
 
 读取优先级：**环境变量 → `secrets.json`（skill 根目录）→ 各 CLI 私有配置兜底**。
 
-- `secrets.json` 与 SKILL.md 同级，结构 `{"dmxapi": "...", "tavily": "...", "dashscope": "..."}`，键名即服务名。
+- `secrets.json` 与 SKILL.md 同级，结构 `{"deepseek": "...", "tavily": "...", "dashscope": "...", "zhipu": "..."}`，键名即服务名；`deepseek` 为现任 LLM 通道（DeepSeek 官方直连）。
 - **换 CLI 迁移时把整个 skill 目录拷走即带走密钥**，新环境无需重配 env。
 - ⚠️ 该文件含明文 key：仅限本机与私有迁移，**禁止提交公共仓库/共享/截图**。
 - env 存在时优先于 secrets.json（不破坏已有部署）。

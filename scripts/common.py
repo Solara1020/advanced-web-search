@@ -27,9 +27,10 @@ DEFAULT_HEADERS = {
     "Accept-Encoding": "gzip, deflate",
 }
 
+# LLM 文本通道默认（现任：DeepSeek 官方直连；2026-10-15 由 DMXAPI 切换而来）
 DMXAPI_DEFAULT = {
-    "base_url": "https://www.dmxapi.cn/v1",
-    "key_source": "env:DMXAPI_KEY;.zcode/v2/config.json#DMXAPI",
+    "base_url": "https://api.deepseek.com/v1",
+    "key_source": "env:DEEPSEEK_API_KEY;secrets.json#deepseek;env:DMXAPI_KEY;secrets.json#dmxapi",
 }
 
 
@@ -114,16 +115,18 @@ def _resolve_secret(value):
 
 
 def dmxapi_key(config=None):
-    """DMXAPI key：env DMXAPI_KEY → secrets.json["dmxapi"]（支持 "env:VAR" 指针）
-    → .zcode/v2/config.json 中 DMXAPI provider 的 options.apiKey（ZCode 私有配置兜底）。
+    """LLM 通道 key（现任：DeepSeek 官方直连，2026-10-15 起；函数名保留——调用方众多）。
+    读取顺序：env DEEPSEEK_API_KEY → secrets.json["deepseek"]（支持 "env:VAR" 指针）
+    → env DMXAPI_KEY → secrets.json["dmxapi"] → .zcode/v2/config.json 兜底。
+    base_url 见 config.dmxapi.base_url（现为 https://api.deepseek.com/v1）。
 
-    实测结构（2026-08-23）：config.json 顶层键为单数 `provider`，
+    实测结构（2026-08-23）：.zcode 配置顶层键为单数 `provider`，
     provider id 为 uuid，段内 name='DMXAPI'，key 在 options.apiKey，baseURL 在 options.baseURL。
     """
-    env_val = os.environ.get("DMXAPI_KEY", "").strip()
+    env_val = (os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("DMXAPI_KEY") or "").strip()
     if env_val:
         return env_val
-    sec = _resolve_secret(_secrets().get("dmxapi"))
+    sec = _resolve_secret(_secrets().get("deepseek")) or _resolve_secret(_secrets().get("dmxapi"))
     if sec:
         return sec
     cand = Path.home() / ".zcode" / "v2" / "config.json"
