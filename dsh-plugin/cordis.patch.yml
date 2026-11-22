@@ -1,0 +1,18 @@
+# Bundle patch layer for dsh-advanced-web-search.
+#
+# Row 2 overrides the base bundle's `web` row. A matching override replaces the
+# whole `config`, so both fields are restated: this deployment keeps the shipped
+# anonymous fetch backend and routes search to this bundle's keyless provider.
+# The base bundle pins `searchProvider: deepseek-official`, which resolves only
+# while the DeepSeek search provider row is mounted; on a deployment without a
+# DeepSeek credential that pin makes every `web_search` fail with
+# WEB_PROVIDER_CONFIGURED_MISSING before this provider is ever considered.
+# Change `searchProvider` here to use a different search backend.
+- insert:
+    - id: dsh-advanced-web-search
+      name: dsh-advanced-web-search
+
+- id: web
+  config:
+    searchProvider: advanced-web-search
+    fetchProvider: http

@@ -123,6 +123,7 @@ python scripts/read_page.py "https://example.com/article"
 - `HISTORY.md` — 从旧工作流到开源的完整历程
 - `references/engines.md` — 引擎细节、实测边界与踩坑记录
 - `TROUBLESHOOTING.md` — 使用问题记录：真实案例与处置，随使用持续扩充
+- `dsh-plugin/` — DSH 插件形态：给 DeepSeek Harness 的 `web_search` 装上免 key 多引擎后端（纯 Node、零依赖，npm 包名 `dsh-advanced-web-search`）
 
 ## 版本与发布
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "多引擎联网搜索 (advanced-web-search)",
+    "description": "为 web_search 工具提供免密钥的多引擎网页搜索后端：直连 Bing / DuckDuckGo / 百度，不需要任何 API key，也不需要 Python 运行时。"
+  }
+}

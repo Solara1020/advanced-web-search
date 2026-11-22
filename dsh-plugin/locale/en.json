@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Advanced web search",
+    "description": "Keyless multi-engine web search backend for the web_search tool. Queries Bing, DuckDuckGo and Baidu directly, with no API key and no Python runtime."
+  }
+}

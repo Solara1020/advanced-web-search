@@ -1,0 +1,45 @@
+{
+  "name": "dsh-advanced-web-search",
+  "version": "0.1.0",
+  "description": "Keyless multi-engine web search backend for DeepSeek Harness's web_search tool.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "icon": "icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "cordis",
+    "plugin",
+    "web-search"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Solara1020/advanced-web-search.git",
+    "directory": "dsh-plugin"
+  },
+  "homepage": "https://github.com/Solara1020/advanced-web-search/tree/main/dsh-plugin",
+  "license": "MIT",
+  "author": "Steve Y. Y. Xiang (Solara1020)"
+}
