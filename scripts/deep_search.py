@@ -26,7 +26,7 @@ from pathlib import Path
 
 import requests
 
-from common import dmxapi_key, load_config
+from common import dmxapi_key, load_config, setup_stdio
 import engines
 from read_page import read
 
@@ -284,6 +284,7 @@ def deep_search(question, config=None, rounds=2, max_nodes=6, timeout_s=480, ver
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(description="deep_search 双层多智能体深度研究")
     ap.add_argument("question")
     ap.add_argument("--out", help="报告落盘路径（.md）")

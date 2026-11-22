@@ -123,5 +123,11 @@
     "enabled": true,
     "_说明": "空结果救援：初轮全空时换用未尝试的池内引擎有界重试一次，输出标 rescued_via"
   },
+  "relevance_rescue": {
+    "enabled": true,
+    "max_engines": 2,
+    "engines": [],
+    "_说明": "零相关救援：结果全部与查询不相关时，换 engines（留空=免 key 的 bing/baidu/ddg）里未试过的引擎并发重搜一次；命中相关结果则替换并输出 relevance_rescue 审计字段。默认不换付费引擎，避免显式 --engine bing_html 时悄悄产生 API 费用；要允许付费引擎请在此显式列出。--no-relevance-rescue 单次关闭"
+  },
   "deadline_seconds": 0
 }

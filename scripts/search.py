@@ -26,7 +26,7 @@ import sys
 import time
 import uuid
 
-from common import load_config, normalize_url, user_data_dir
+from common import load_config, normalize_url, sanitize_text, setup_stdio, user_data_dir
 import engines
 
 
@@ -110,6 +110,32 @@ def _safe_call(fn):
         return fn()
     except Exception as e:
         return e
+
+
+def _sanitize_items(items):
+    """清掉引擎结果里的私用区字符（中文站图标字体常用 U+E000–U+F8FF）。
+    不清的话 Windows GBK 控制台 print 会直接 UnicodeEncodeError 终止进程。"""
+    for it in items:
+        for k in ("title", "snippet"):
+            v = it.get(k)
+            if isinstance(v, str):
+                it[k] = sanitize_text(v)
+    return items
+
+
+def _emit_json(payload, out_path=None):
+    """统一输出：默认 stdout；--out 直接写 UTF-8（无 BOM）文件——
+    避开 PowerShell 管道默认 UTF-16/BOM 导致下游 json.load 读不了的问题。"""
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    if out_path and out_path != "-":
+        from pathlib import Path
+        p = Path(out_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:  # 无 BOM + 固定 LF
+            f.write(text)
+        print(f"已写入 {p}（UTF-8 无 BOM）", file=sys.stderr)
+    else:
+        print(text)
 
 
 def _run_engines_parallel(jobs, deadline=None):
@@ -406,12 +432,16 @@ def ad_filter(items, config, drop=False):
     return kept, stats
 
 
-def domain_concentration(items, min_items=4, ratio=0.7):
+def domain_concentration(items, query="", min_items=4, ratio=0.7):
     """单一域名占榜检测（**按引擎分组**）：某引擎返回结果里单一域名占比 >=ratio 时给提示。
     实测案例（2026-09-27）：bing 对"重庆高考报名时间"整个首页返回单一 SEO 农场站
     （www.ditu.me 地图迷），"重庆 高考冲刺班 提分"同样整页 farm——relevance_gate 拦不住
     （标题含"重庆"即算相关）。若在合池结果上算集中度会被多引擎稀释掉，必须按引擎分组看。
-    只对"仅此一家引擎命中"的条目分组（跨引擎命中的说明不是单一引擎排序问题）。**只提示不删**。"""
+    只对"仅此一家引擎命中"的条目分组（跨引擎命中的说明不是单一引擎排序问题）。**只提示不删**。
+    `site:`/`inurl:` 这类限定域查询本来就该单域名，不告警（2026-11-22 用户反馈）。"""
+    q = (query or "").lower()
+    if "site:" in q or "inurl:" in q or "domain:" in q:
+        return []
     from urllib.parse import urlparse
     by_engine = {}
     for it in items:
@@ -454,6 +484,7 @@ def fetch_all_fused(query, order, count, timeout, config, fuse_n, days=None, dea
                 skipped.append(f"{n}: {type(res).__name__} {str(res)[:80]}")
         elif res:
             used.append(n)
+            res = _sanitize_items(res)
             for it in res:
                 it["engine"] = n
             lists.append(res)
@@ -486,6 +517,7 @@ def fetch_all(query, order, count, timeout, config, days=None):
                 skipped.append(f"{name}: 零结果或解析失败")
                 continue
             used.append(name)
+            items = _sanitize_items(items)
             for it in items:
                 it["engine"] = name
                 merged.append(it)
@@ -515,6 +547,7 @@ def rescore(items, pref_domains):
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(description="多引擎免key/API 联网搜索")
     ap.add_argument("query")
     ap.add_argument("--engine", default="auto", help="逗号分隔引擎名或 auto")
@@ -536,6 +569,9 @@ def main():
     ap.add_argument("--no-merge", action="store_true", help="关闭标题模糊去重合并（默认开：同事件多站转载折叠为一条+other_sources）")
     ap.add_argument("--embed", action="store_true", help="输出附加向量（默认关闭）")
     ap.add_argument("--strict", action="store_true", help="只保留相关性 high 的结果（默认全保留仅打标）")
+    ap.add_argument("--out", metavar="PATH", help="JSON 直接写入文件（UTF-8 无 BOM），避开 PowerShell 管道编码问题；- 表示 stdout")
+    ap.add_argument("--no-relevance-rescue", action="store_true",
+                    help="关闭「零相关自动换引擎重搜」（默认开：结果全部与查询不相关时换池内未试引擎有界重搜）")
     args = ap.parse_args()
     t0 = time.time()
     run_id = make_run_id()
@@ -563,7 +599,7 @@ def main():
                              sort_keys=True, ensure_ascii=False))
     ck = ckey("search", args.query, ",".join(order), count, fuse_n, cv_n,
               args.days, args.no_ads, args.rerank, args.embed, args.strict, args.read,
-              args.no_merge, deadline, cfg_fp)
+              args.no_merge, args.no_relevance_rescue, deadline, cfg_fp)
     if not args.no_cache:
         hit = cget(ck, config)
         if hit:
@@ -573,7 +609,7 @@ def main():
             payload["cache"] = {"hit": True, "age_minutes": age_min}
             print(f"缓存命中（{age_min} 分钟前结果；--no-cache 强制重搜）", file=sys.stderr)
             write_run_log(run_id, payload, config, int((time.time() - t0) * 1000))
-            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            _emit_json(payload, args.out)
             return
 
     time_filter = None
@@ -615,6 +651,39 @@ def main():
         items = [it for it in items if not any(b in it.get("url", "") for b in blocked)]
     items = relevance_gate(items, args.query)
     items, rel_count, rel_warn = relevance_grade(items, args.query)
+
+    # ---- 零相关救援：整页离题（引擎抽风/查询被改写）时换池内未试引擎再搜一次 ----
+    # 实测 2026-11-22：bing_html 对「无尽的拉格朗日 永恒风暴 舰船」整页返回「无」字词条，
+    # 只给 warning 不换引擎，用户拿不到可用结果；baidu_html 同一查询正常。
+    relevance_rescue = None
+    rr_cfg = config.get("relevance_rescue") or {}
+    if (rel_count == 0 and items and not args.no_relevance_rescue
+            and rr_cfg.get("enabled", True)):
+        tried = set(used) | {n for n in order if n in engines.ENGINES}
+        # 默认只换免 key 的 HTML 引擎：用户显式 --engine bing_html 时不该被悄悄换成付费 API。
+        # 想让救援走付费引擎，在 config.relevance_rescue.engines 里显式列出。
+        rescue_engines = rr_cfg.get("engines") or ("bing_html", "baidu_html", "ddg_html")
+        pool = [n for n in rescue_engines if n in engines.ENGINES and n not in tried]
+        pool = pool[:max(1, int(rr_cfg.get("max_engines", 2)))]
+        if pool:
+            f_merged, f_used, f_skipped = fetch_all_fused(
+                args.query, pool, count, timeout, config, min(2, len(pool)),
+                days=args.days, deadline=deadline)
+            f_items = relevance_gate(dedupe(f_merged), args.query)
+            f_items, f_count, f_warn = relevance_grade(f_items, args.query)
+            skipped.extend([f"relevance-rescue/{s}" for s in f_skipped])
+            relevance_rescue = {"reason": "原引擎 0 条相关", "tried": sorted(tried),
+                                "via": f_used, "relevant_count": f_count,
+                                "replaced": False}
+            if f_items and (f_count or 0) > 0:
+                items, rel_count, rel_warn = f_items, f_count, f_warn
+                used = used + [n for n in f_used if n not in used]
+                relevance_rescue["replaced"] = True
+                print(f"⚠️ {sorted(tried)} 结果 0 条相关，已自动换用 {f_used} 重搜",
+                      file=sys.stderr)
+        else:
+            skipped.append("relevance-rescue: 无未尝试的池内引擎可用")
+
     if args.strict and rel_count is not None:
         items = [it for it in items if it.get("relevance") == "high"]
 
@@ -634,7 +703,7 @@ def main():
     items, ad_stats = ad_filter(items, config, drop=args.no_ads)
     items = rescore(items, config.get("rescore_domains") or [])
     items = annotate_date_source(items)
-    quality = domain_concentration(items)
+    quality = domain_concentration(items, args.query)
 
     if args.read:
         try:
@@ -664,6 +733,8 @@ def main():
               "items": items, "skipped": skipped}
     if rescued_via:
         result["rescued_via"] = rescued_via
+    if relevance_rescue:
+        result["relevance_rescue"] = relevance_rescue
     if cv_summary is not None:
         result["cross_verify"] = cv_summary
     result["ad_filter"] = ad_stats
@@ -690,7 +761,7 @@ def main():
     if ad_stats.get("flagged"):
         print(f"⚠️ 疑似招生广告/软文 {ad_stats['flagged']} 条"
               f"{'（已丢弃）' if ad_stats['dropped'] else '（已打标并下沉，复核 ad_signals）'}", file=sys.stderr)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    _emit_json(result, args.out)
 
 
 if __name__ == "__main__":

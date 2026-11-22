@@ -13,6 +13,7 @@
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import requests
@@ -44,6 +45,31 @@ def user_data_dir():
     else:
         base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
     return Path(base) / "advanced-web-search"
+
+
+def setup_stdio():
+    """把 stdout/stderr 统一为 UTF-8（errors=replace）。
+
+    Windows 控制台默认 GBK：引擎结果里一旦出现私用区字符（U+E000–U+F8FF，中文站常用
+    图标字体编码）或 emoji，print 会抛 UnicodeEncodeError 并**直接终止进程**——一行结果
+    都拿不到。调用方在 main() 开头调用本函数即可；不支持 reconfigure 的宿主静默跳过。
+    """
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+_PUA_RE = re.compile("[\uE000-\uF8FF\U000F0000-\U000FFFFD\U00100000-\U0010FFFD]")
+
+
+def sanitize_text(text):
+    """清掉私用区字符与 BOM：这类字符不可显示、GBK 不能编码，且对搜索内容无意义。"""
+    if not isinstance(text, str):
+        return text or ""
+    return _PUA_RE.sub("", text).replace("\ufeff", "")
 
 
 def load_config(path=None):

@@ -21,7 +21,7 @@ import sys
 
 import requests
 
-from common import dmxapi_key, load_config
+from common import dmxapi_key, load_config, setup_stdio
 
 DEFAULTS = {"model": "text-embedding-3-small", "batch": 50, "topk": 20}
 SIM_THRESHOLD = 0.92
@@ -127,6 +127,7 @@ def dedup_report(items, config=None):
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(description="结果向量化/语义去重（DMXAPI，默认关闭的功能）")
     ap.add_argument("--file", help="结果 JSON 文件（列表或 {items:[..]}）")
     ap.add_argument("--rerank", metavar="QUERY", help="按查询重排")

@@ -91,6 +91,7 @@ pip install requests beautifulsoup4 jieba
 python scripts/search.py "查询词"
 python scripts/search.py "查询词" --engine bing_html,baidu_html --fuse 2      # 多引擎融合
 python scripts/search.py "查询词" --cross-verify 3 --engine bing_html,baidu_html,zhipu  # 共识检测
+python scripts/search.py "查询词" --out result.json                          # 直写 UTF-8 无 BOM（PowerShell 下推荐）
 
 # 正文提取（含 Cloudflare 防护站）
 python scripts/read_page.py "https://example.com/article"
@@ -111,6 +112,9 @@ python scripts/read_page.py "https://example.com/article"
 ## 已知限制（如实版）
 
 - DuckDuckGo 需梯子；Bing 个别查询整页离题（**已以 cookie 预热 + form=QBRE 根治**，2026-10-01 A/B 实测；`quality_notes` 占榜告警保留兜底）。搜狗（网页版与识图）已移除：前者常态验证码、后者入口下线。
+- **Bing 个别中文长查询会整页跑题**（2026-11-22 实测："无尽的拉格朗日 永恒风暴 舰船"返回的全是"无"字词条，Bing 自身行为）；整轮 0 条相关时现在会自动换免 key 引擎重搜一次（`relevance_rescue` 字段可审计，`--no-relevance-rescue` 关闭）。
+- **百度按 IP 限流**：触发时返回"百度安全验证"页，`site:` 查询尤其容易；脚本会明确报错而不是伪装成零结果。精确短语与普通查询通常可用。
+- **baike.baidu.com 有反爬 403；zh.wikipedia.org 在部分国内网络不可达（需代理）**——这是来源站/网络限制，不是正文提取器失败。
 - 智谱引擎部分查询直接 0 条；开启 `--days` 时间过滤后服务端不返回 URL（结果带 `url_missing` 标记，标题/日期可用）。
 - 智谱图搜图只接受**公网可达的图片 URL**（本地文件会被服务端拒绝），中文图源命中偏弱。
 - Wikimedia 引擎是实体词条索引不是全文检索：适合已知词条名的定名核实，不适合开放式检索。
@@ -129,7 +133,7 @@ python scripts/read_page.py "https://example.com/article"
 
 - 版本号规则：`vX.Y.Z`（大功能 / 小升级 / 修复）。
 - 每个版本对应一个 git tag，并在 [Releases](https://github.com/Solara1020/advanced-web-search/releases) 页有一份独立的更新说明——可以像翻书一样一个版本一个版本地看改了什么。
-- 当前版本：**v3.3.1**（修复批次：发布前 YAML 闸门 / description 触发词前置 / 缓存与日志改用户级目录 / config 模板化 / .gitattributes 统一 LF 等；逐项见 Releases 说明）。
+- 当前版本：**v3.4.0**（零相关自动换引擎 / UTF-8 控制台与私用区清洗 / `--out` 直写 JSON / read_page 正文优先与 `--body-only` / 百度验证页识别；逐项见 Releases 说明）。
 
 ## 借鉴与致谢
 

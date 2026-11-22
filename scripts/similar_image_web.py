@@ -23,7 +23,7 @@ import sys
 
 import requests
 
-from common import load_config, headers as common_headers, UA
+from common import load_config, headers as common_headers, UA, setup_stdio
 
 TIMEOUT = 20
 
@@ -351,6 +351,7 @@ def _with_retry(fn, *args, retries=2, pause=2, **kw):
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(
         description="图搜图联网多引擎（百度识图 Playwright版/Yandex/智谱 MCP 反向图搜）")
     ap.add_argument("image", help="本地图片路径，或公网图片 URL（URL 才走 zhipu_* 引擎）")

@@ -19,6 +19,7 @@
 依赖: requests + beautifulsoup4（均已装）。
 """
 import json
+import logging
 import re
 import threading
 import time
@@ -28,6 +29,10 @@ import requests
 from bs4 import BeautifulSoup
 
 from common import api_key, dashscope_key, headers, normalize_url, proxies_for
+
+# scrapling 默认 INFO 会往 stderr 打 "Fetched (200) ..."，在 PowerShell 里像报错；
+# 只保留 WARNING 及以上（解析失败等真正需要看见的信息）。
+logging.getLogger("scrapling").setLevel(logging.WARNING)
 
 
 # 优雅重试一次（反爬多为瞬时）
@@ -112,20 +117,34 @@ def ddg_html(query, count=10, timeout=15, config=None):
     return items
 
 
+def _baidu_captcha(url, text):
+    """识别百度安全验证页：按 IP 限流时百度会 302 到 seccaptcha/bioc-static 的验证页，
+    HTTP 仍是 200、正文只有一段 JS——不识别的话会误报“零结果”，用户不知道是被限流。"""
+    u = str(url or "")
+    t = (text or "")[:4000]
+    return ("seccaptcha" in u or "bioc-static.cdn.bcebos.com" in u
+            or "wappass.baidu.com" in u or "百度安全验证" in t)
+
+
 def baidu_html(query, count=10, timeout=15, config=None):
     """百度结果页（2026-09 Scrapling 版）：
     - 主路径 Fetcher（curl_cffi TLS 指纹）绕 requests 被降级/验证页
     - mu 属性直出真实 URL，免跳转 HEAD 还原
     - 摘要 class-free：容器纯文本剥 script/style/标签/标题（治 class 随改版失效——
       2026-08 content-right_8Zs40 → 2026-09 cos-* 设计系统两次实锤）
-    - 解析失败降级 requests+bs4 手写路径"""
+    - 解析失败降级 requests+bs4 手写路径
+    - 安全验证页（IP 限流）抛 RuntimeError，不伪装成“零结果”"""
     # rn 保底 10：小 rn 页面被百度自家聚合卡（无 h3 的 wenda/百科卡）占满，organic 占比过低
-    url = f"https://www.baidu.com/s?wd={quote_plus(query)}&rn={min(max(count, 10), 20)}"
+    url = f"https://www.baidu.com/s?wd={quote_plus(query)}&rn={min(max(count, 10), 20)}&ie=utf-8"
     items = []
     try:
         from scrapling.fetchers import Fetcher
+        # scrapling 在导入时会把 logger 重设成 INFO，所以要在导入之后再压一次
+        logging.getLogger("scrapling").setLevel(logging.WARNING)
         resp = Fetcher.get(url, stealthy_headers=True, impersonate="chrome", timeout=timeout)
         if resp.status == 200:
+            if _baidu_captcha(getattr(resp, "url", ""), getattr(resp, "html_content", "")):
+                raise RuntimeError("百度安全验证（IP 限流）——换 baidu_html 以外的引擎，或等 30-60 分钟再试")
             for it in resp.css("div.c-container"):
                 mu = (it.attrib.get("mu") or "").strip()
                 if "nourl" in mu or "recommend_list" in mu:
@@ -149,10 +168,12 @@ def baidu_html(query, count=10, timeout=15, config=None):
                 items.append({"title": title, "url": href, "snippet": text[:300]})
                 if len(items) >= count:
                     break
+    except RuntimeError:
+        raise  # 安全验证页：明确上报，不再走兜底重复撞墙
     except ImportError:
         pass  # scrapling 未装 → 直接走兜底
     except Exception:
-        items = []  # scrapling 路径任何失败 → 清空走兜底
+        items = []  # scrapling 路径其他失败 → 清空走兜底
     if not items:
         items = _baidu_html_fallback(query, count, timeout)
     # 兜底/链接还原：baidu.com/link?url= 跳转链 HEAD 跟随（mu 直出后仅兜底路径会命中）
@@ -174,8 +195,13 @@ def baidu_html(query, count=10, timeout=15, config=None):
 
 def _baidu_html_fallback(query, count=10, timeout=15):
     """requests+bs4 手写路径（scrapling 失效/未装时兜底）。"""
-    url = f"https://www.baidu.com/s?wd={quote_plus(query)}&rn={min(count, 20)}"
-    soup = BeautifulSoup(_get(url, headers(), timeout).text, "html.parser")
+    url = f"https://www.baidu.com/s?wd={quote_plus(query)}&rn={min(count, 20)}&ie=utf-8"
+    hdr = headers()
+    hdr["Referer"] = "https://www.baidu.com/"
+    r = _get(url, hdr, timeout)
+    if _baidu_captcha(r.url, r.text):
+        raise RuntimeError("百度安全验证（IP 限流）——换 baidu_html 以外的引擎，或等 30-60 分钟再试")
+    soup = BeautifulSoup(r.text, "html.parser")
     items = []
     for h3 in soup.select("div.result h3, h3.t"):
         a = h3.find("a", href=True)

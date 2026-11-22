@@ -20,6 +20,12 @@
 | 2026-10-01 | wiki 引擎查"赋分制"零结果、"Newton"返回"曼联" | 它是实体词条索引，非全文检索（设计边界） | 只用于已知词条名的定名核实；开放式检索走通用引擎 | [设计边界] |
 | 2026-10-14 | 某平台上整条 skill 加载失败/静默消失，报错只说 "unknown" | frontmatter 的 description 块标量正文**顶格未缩进** = 非法 YAML；**验证用的宽松解析器（PyYAML）能过，消费方的严格解析器（yaml.parse）直接丢弃且无逐条诊断**。教训：验证工具 ≠ 消费方时，"我这儿过了"不构成修复证据 | 修缩进；新增发布前 YAML 闸门（`scripts/check_docs.py` 的 `verify_frontmatter`，严格解析复核+块标量缩进检测）；description 触发词前置到前 500 字符内（部分平台会话目录有截断） | [已修复] |
 | 2026-10-14 | 跨平台行尾不一致（本机 CRLF / 仓库 LF）成为排障干扰项 | 编辑器/工具链混用导致；行尾差异会让"文件同名不同内容"，干扰 diff 与排障 | 统一 LF：新增 `.gitattributes`（`* text=auto eol=lf`），CHECK_DOCS 闸门含 CRLF 检测 | [已消除] |
+| 2026-11-22 | Bing 对中文长查询「无尽的拉格朗日 永恒风暴 舰船」整页 10 条全是「无」字词条（百度百科"无"、汉典、瓦罗兰特） | 裸抓 Bing 页面核实：搜索框回填的是完整查询，Bing 自身返回了单字结果（非本地 URL 编码/截断）；同查询 baidu_html 正常，首条即 bwiki 词条 | 新增**零相关自动换引擎**：整轮 `relevant_count=0` 时并发重搜 `relevance_rescue.engines`（默认免 key 的 bing/baidu/ddg），命中则替换并输出审计字段；`--no-relevance-rescue` 可关 | [已修复] |
+| 2026-11-22 | Windows 控制台 `UnicodeEncodeError: 'gbk' codec can't encode character '\ue627'`，进程直接退出，一行结果没拿到 | 中文站把图标字体编码进私用区（U+E000–U+F8FF），GBK 无法表示；`print` 抛异常终止 | `common.setup_stdio()` 在 main 开头把 stdout/stderr 改成 UTF-8（errors=replace）；引擎结果入库前 `sanitize_text()` 清私用区与 BOM | [已修复] |
+| 2026-11-22 | `python search.py ... \| Out-File -Encoding utf8 x.json` 后 `json.load` 报 `Expecting value: line 1 column 1` | PowerShell 管道写出 BOM/UTF-16（`utf8` 在 PS5 带 BOM）；不是 JSON 内容坏 | 新增 `--out <path>`：脚本自己写 UTF-8 无 BOM + LF，绕开管道编码；下游 `json.load` 直接可读 | [已修复] |
+| 2026-11-22 | 百度 `site:movie.douban.com` 返回无关结果 | 裸调核实：`site:` 查询触发百度安全验证（302 到 seccaptcha/bioc-static），HTTP 仍是 200，旧代码误报"零结果"；精确短语 `"沙丘" 影评` 同机实测正常 | `baidu_html` 识别验证页并抛 `RuntimeError("百度安全验证（IP 限流）…")`，`skipped` 里可见；`site:` 改用 Bing/Tavily/智谱，或等限流解除 | [当前方案] |
+| 2026-11-22 | read_page 抓 bwiki 词条页，前 60+ 行全是"编辑帮助/最近更改/全站搜索" | 正文容器按"文本最长"选，选中了含全站导航的 `#content`/`body`；`.mw-parser-output` 才是词条正文 | 改为**正文容器优先级**（article/.mw-parser-output/#mw-content-text…）+ 噪声容器剔除（.wiki-nav/#siteNotice/.mw-editsection…）+ 标题去重；新增 `--body-only` 丢列表 | [已修复] |
+| 2026-11-22 | baike.baidu.com 全通道 403；zh.wikipedia.org / zh.m.wikipedia.org 连接重置或超时 | 百科返回反爬验证页（桌面/移动 UA + Referer 均 403）；维基本机网络层不可达（requests 超时 / 10054），四层提取器都救不了网络 | 如实标注：百科改用搜索结果摘要或其他源；维基需代理。**不是 read_page 的缺陷** | [环境限制] |
 
 ## 二、本机使用记录（各使用者自行扩充）
 

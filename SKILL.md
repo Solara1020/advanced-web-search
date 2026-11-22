@@ -12,11 +12,11 @@ description: |-
 
 | 需求 | 命令 | 依赖 |
 |---|---|---|
-| 文搜网（多引擎） | `python scripts/search.py "查询词" [--count N] [--engine tavily,bing_html,...] [--fuse 2] [--cross-verify 3] [--days 7] [--no-ads] [--no-cache] [--rerank] [--embed] [--strict] [--read N]` | requests+bs4+jieba |
+| 文搜网（多引擎） | `python scripts/search.py "查询词" [--count N] [--engine tavily,bing_html,...] [--fuse 2] [--cross-verify 3] [--days 7] [--no-ads] [--no-cache] [--rerank] [--embed] [--strict] [--read N] [--out 结果.json] [--no-relevance-rescue]` | requests+bs4+jieba |
 | **多引擎共识检测** | `python scripts/search.py "查询词" --cross-verify 3 --engine bing_html,baidu_html,zhipu`（标注每家结果被几个引擎共同命中：high≥3/mid=2/single=孤证 + 跨引擎数字共识） | 同上 |
 | **百科词条（Wikimedia）** | `python scripts/search.py "词条名" --engine wiki`（0.01元/次；实体索引非全文检索，命中窄，适合已知词条名的定名核实） | 智谱 key |
 | **引擎怎么选** | 读 `references/engine-comparison.md`（多维对比+决策流程+组合配方，2026-09-29 实测） | — |
-| **网页正文提取（web extractor）** | `python scripts/read_page.py <url> [url2 ...]`（bs4→Playwright→StealthyFetcher→Jina 四层自动降级） | requests+bs4；scrapling（第三层） |
+| **网页正文提取（web extractor）** | `python scripts/read_page.py <url> [url2 ...] [--body-only]`（bs4→Playwright→StealthyFetcher→Jina 四层自动降级；默认优先正文容器并剔导航） | requests+bs4；scrapling（第三层） |
 | **B站站内数据** | `python scripts/platforms/bilibili.py card\|stat <UP主UID/空间URL>`；`view <BV号/视频URL>`（粉丝/播放/点赞/投币/竖横屏） | requests；playwright（view 风控兜底） |
 | **文搜视频（t~v）** | `python scripts/video_search_text.py "关键词" [--count N] [--out 缩略图目录]`（Bing 视频，返回真实视频 URL/来源站/上传人/上传时间，2026-09-23 新增） | requests+bs4 |
 | 文搜图 | `python scripts/image_search_text.py "关键词" [--count N] [--engine bing,baidu,zhipu] [--out 下载目录]`（双免key引擎 + 智谱 MCP 按需） | requests+bs4；智谱 key（zhipu 档） |
@@ -33,7 +33,7 @@ description: |-
 1. 按 `config.json` 的 `engine_priority` 顺序逐级尝试（默认 tavily → zhipu → bailian → enhanced_search → bing_html → baidu_html → ddg_html），**某引擎失败自动落到下一个**，`skipped` 字段记录每个失败原因。
 2. **推荐 `--fuse 2`**：并发前 N 个可用引擎 + RRF 融合排序（多引擎互相纠偏，单引擎垃圾被稀释，比单引擎顺序降级质量高一档）。
 3. **关键数据核验用 `--cross-verify N`**：多引擎共识标注（高/中/孤证）+ 跨引擎数字共识；**别用默认池跑**（前3个是付费引擎），配 `--engine bing_html,baidu_html,zhipu`。
-4. **相关性如实上报**：输出含 `relevant_count`（与查询实词高度相关的条数）和每条 `relevance: high/low`；`relevant_count=0` 时给 `warning` 显式告警——**看到 warning 先换查询词/换引擎，别硬编结论**。`--strict` 只保留 high 条目。
+4. **相关性如实上报 + 零相关自动换引擎**：输出含 `relevant_count`（与查询实词高度相关的条数）和每条 `relevance: high/low`。如果整轮 0 条相关，默认自动换 `relevance_rescue.engines` 里未试过的**免 key 引擎**并发重搜一次（命中则替换，输出 `relevance_rescue` 审计字段；付费引擎需显式配置才会用，避免悄悄产生费用）；`--no-relevance-rescue` 关闭。仍为 0 时给 `warning`——**看到 warning 先换查询词/换引擎，别硬编结论**。`--strict` 只保留 high 条目。
 5. **招生广告/软文自动打标**（默认开）：命中多项营销信号的条目带 `ad_suspect/ad_signals` 并下沉到末尾；找学习资料类查询加 `--no-ads` 直接丢弃。
 6. **看 `quality_notes`**：出现"某引擎结果被单一域名占榜"= 该引擎排序被 SEO 农场污染（bing 实测有），本次别用该引擎结论，换查询说法复核。
 7. 跨引擎结果按 URL 规范化合并去重，`rescore_domains` 命中的域名排前。
@@ -95,7 +95,13 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
 |---|---|
 | 403/反爬页 | read_page 会自动降级到 StealthyFetcher 层（系统 Chrome 反检测，治 Cloudflare 类，慢 15-30s）；仍失败 → 等 30-60 秒重试；换引擎 |
 | Bing 零结果 | 自动降级 DDG；仍无 → 换更通用查询词，先简后繁 |
-| relevant_count=0 / warning 出现 | 查询词与结果全部不相关——换词重搜或 --fuse 多引擎，**别硬编结论** |
+| relevant_count=0 / warning 出现 | 查询词与结果全部不相关——已默认自动换免 key 引擎重搜一次（看 `relevance_rescue` 字段）；仍为 0 就换词或 `--fuse` 多引擎，**别硬编结论** |
+| Bing 中文长查询整页离题（如"无尽的拉格朗日 永恒风暴 舰船"全返回"无"字词条） | Bing 收到完整查询但自身返回了单字结果（2026-11-22 实测）；零相关自动换引擎已兜底，仍不行就换 `baidu_html`/`zhipu`，或拆词/加引号 |
+| Windows 控制台 `UnicodeEncodeError: 'gbk' codec` | 结果含私用区字符（U+E000–U+F8FF，中文站图标字体）。已修：stdio 统一 UTF-8 + 入库前清洗；旧版可临时 `$env:PYTHONIOENCODING="utf-8"` |
+| PowerShell 重定向的 JSON 读不了（`Expecting value: line 1 column 1`） | PowerShell 管道默认 BOM/UTF-16。改用 `--out 结果.json`（脚本直写 UTF-8 无 BOM + LF），别走管道 |
+| 百度报"百度安全验证（IP 限流）" | 百度按 IP 限流；`site:` 查询尤其易触发（精确短语 `"..."` 实测可用）。换 bing/zhipu/tavily，或等 30–60 分钟 |
+| baike.baidu.com 403 / zh.wikipedia.org 连接重置 | 站点反爬或本机网络被墙，不是提取器故障。百科改用搜索摘要/其他源；维基需代理 |
+| read_page 正文前几十行全是导航 | 已改为正文容器优先 + 噪声容器剔除；个别站仍有残留时加 `--body-only` |
 | B站 view 返回 412/风控 | 脚本自动 Playwright 兜底；仍失败 → 间隔几分钟再试（风控冷却） |
 | 图搜图联网不可用 | 走降级链（OCR→文搜图 / pHash），不报错阻塞任务 |
 | OCR 空输出 | 查清晰度/旋转/字号；长图切块；换 `--via tesseract` |
@@ -143,6 +149,7 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
   "log_runs": { "enabled": true },        // 运行日志（logs/runs_YYYYMM.jsonl，已 gitignore）：run_id/查询/引擎/过滤统计；false 关闭
   "dedupe": { "enabled": true, "title_threshold": 0.85 },  // 标题模糊去重合并（同事件转载折叠为"代表+other_sources"）；--no-merge 单次关
   "rescue": { "enabled": true },          // 空结果救援：初轮全空时换未尝试的池内引擎有界重试一次（输出标 rescued_via）
+  "relevance_rescue": { "enabled": true, "max_engines": 2, "engines": [] },  // 零相关救援：默认只用免 key HTML 引擎；付费引擎需显式列在 engines
   "deadline_seconds": 0,                  // 并发搜索：首引擎成功后再等 N 秒即放弃慢引擎（0=关；--deadline 可覆盖）
   "zhipu": { "search_engine": "search_std" }  // 可换 search_pro(0.03)/search_pro_sogou(0.05)/search_pro_quark(0.05)
 }

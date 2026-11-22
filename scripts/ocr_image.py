@@ -16,7 +16,7 @@ import io
 import json
 import sys
 
-from common import dmxapi_key, load_config
+from common import dmxapi_key, load_config, setup_stdio
 
 VL_DEFAULT_MODEL = "Doubao-1.5-vision-pro-32k"  # 2026-08 实测转录保真第一
 VL_PROMPT = ("逐字原样转录图中所有可见文字，一行对一行地保留。"
@@ -82,6 +82,7 @@ def ocr_tesseract(path, langs):
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(description="图搜文（OCR）：vl（视觉大模型）/ easyocr / tesseract")
     ap.add_argument("image")
     ap.add_argument("--via", default="vl", choices=["vl", "easyocr", "tesseract"],

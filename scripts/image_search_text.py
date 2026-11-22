@@ -18,7 +18,7 @@ from urllib.parse import quote_plus
 import requests
 from bs4 import BeautifulSoup
 
-from common import load_config, pick
+from common import load_config, pick, setup_stdio
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -146,6 +146,7 @@ def download(url, path):
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(description="文搜图：多引擎（Bing + 百度图片免 key；zhipu 智谱 MCP 按需）")
     ap.add_argument("query")
     ap.add_argument("--count", type=int, default=None)

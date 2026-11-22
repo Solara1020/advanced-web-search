@@ -20,7 +20,7 @@ from urllib.parse import quote_plus
 import requests
 from bs4 import BeautifulSoup
 
-from common import load_config, pick
+from common import load_config, pick, setup_stdio
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -78,6 +78,7 @@ ENGINES = {"bing": bing_videos}
 
 
 def main():
+    setup_stdio()
     ap = argparse.ArgumentParser(description="文搜视频（t~v）：Bing 视频（免 key）")
     ap.add_argument("query")
     ap.add_argument("--count", type=int, default=None)
