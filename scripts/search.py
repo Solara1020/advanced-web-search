@@ -26,7 +26,8 @@ import sys
 import time
 import uuid
 
-from common import load_config, normalize_url, sanitize_text, setup_stdio, user_data_dir
+from common import (load_config, normalize_url, resolve_context, sanitize_text,
+                    setup_stdio, user_data_dir, SKILL_VERSION)
 import engines
 
 # 免 key 引擎（成本护栏默认池）。firecrawl 免 key 可用，但每月 1000 credits，仍归免费层。
@@ -38,29 +39,70 @@ def make_run_id():
     return time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
 
 
-def write_run_log(run_id, result, config, elapsed_ms):
+def _append_jsonl(path, row):
+    """单行 JSONL 原子追加：一次 os.write + O_APPEND，避免多进程 f.write 交错。
+
+    Windows 需 O_BINARY 防止换行转换；O_APPEND 保证每次写落到 EOF。
+    仍不保证跨平台绝对原子（超长行/网络盘），但比 TextIOWrapper 的多次写更稳。
+    """
+    import os
+    line = json.dumps(row, ensure_ascii=False) + "\n"
+    data = line.encode("utf-8")
+    flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags, 0o644)
+    try:
+        view = memoryview(data)
+        while view:
+            n = os.write(fd, view)
+            view = view[n:]
+    finally:
+        os.close(fd)
+
+
+def write_run_log(run_id, result, config, elapsed_ms, kind="search"):
     """运行日志（默认开，`config.log_runs.enabled=false` 关闭）：JSONL 追加到用户级数据目录的
     `runs_YYYYMM.jsonl`（config.log_runs.dir 可指到任意位置，如 skill 根 logs/）。
-    只记元信息（run_id/查询/引擎/过滤统计/耗时），不记密钥与正文；**任何失败静默**（日志绝不能影响搜索）。"""
+    只记元信息（run_id/上下文/查询/引擎/过滤统计/耗时），不记密钥与正文；
+    **任何失败静默**（日志绝不能影响搜索）。"""
     cfg = (config or {}).get("log_runs") or {}
     if cfg.get("enabled") is False:
         return
     try:
+        from datetime import datetime
         from pathlib import Path
         d = Path(cfg.get("dir") or (user_data_dir() / "logs"))
         d.mkdir(parents=True, exist_ok=True)
-        row = {"run_id": run_id, "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
-               "query": result.get("query"), "engine_used": result.get("engine_used"),
-               "total": result.get("total"), "relevant_count": result.get("relevant_count"),
-               "ad_flagged": (result.get("ad_filter") or {}).get("flagged"),
-               "cache_hit": (result.get("cache") or {}).get("hit"),
-               "rescued_via": result.get("rescued_via"),
-               "served_by": result.get("served_by"),
-               "route": result.get("route"),
-               "quality_notes": len(result.get("quality_notes") or []),
-               "elapsed_ms": elapsed_ms, "skipped": result.get("skipped")}
-        with open(d / f"runs_{time.strftime('%Y%m')}.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        now = datetime.now().astimezone()
+        row = {
+            "schema_version": 2, "kind": kind, "version": SKILL_VERSION,
+            "run_id": run_id,
+            "trace_id": result.get("trace_id"),
+            "task_id": result.get("task_id"),
+            "actor": result.get("actor"),
+            "attempt": result.get("attempt"),
+            "parent_run_id": result.get("parent_run_id"),
+            "ts": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "ts_iso": now.isoformat(timespec="seconds"),
+            "query": result.get("query"),
+            "engine_used": result.get("engine_used"),
+            "served_by": result.get("served_by"),
+            "route": result.get("route"),
+            "unit": result.get("unit") or "results",
+            "total": result.get("total"),
+            "relevant_count": result.get("relevant_count"),
+            "node_relevant_total": result.get("node_relevant_total"),
+            "warning": bool(result.get("warning")),
+            "ad_flagged": (result.get("ad_filter") or {}).get("flagged"),
+            "cache_hit": (result.get("cache") or {}).get("hit"),
+            "origin_run_id": result.get("origin_run_id"),
+            "rescued_via": result.get("rescued_via"),
+            "quality_notes": len(result.get("quality_notes") or []),
+            "elapsed_ms": elapsed_ms,
+            "skipped": result.get("skipped"),
+        }
+        if kind == "deep_search":
+            row["nodes"] = result.get("nodes")
+        _append_jsonl(d / f"runs_{now.strftime('%Y%m')}.jsonl", row)
     except Exception:
         pass
 
@@ -672,11 +714,20 @@ def main():
     ap.add_argument("--embed", action="store_true", help="输出附加向量（默认关闭）")
     ap.add_argument("--strict", action="store_true", help="只保留相关性 high 的结果（默认全保留仅打标）")
     ap.add_argument("--out", metavar="PATH", help="JSON 直接写入文件（UTF-8 无 BOM），避开 PowerShell 管道编码问题；- 表示 stdout")
+    ap.add_argument("--trace-id", help="调用方链路 ID（缺省=run_id；也可用 AWS_TRACE_ID）")
+    ap.add_argument("--task-id", help="任务/会话 ID（缺省 null；也可用 AWS_TASK_ID）")
+    ap.add_argument("--actor", help="发起方名称（缺省 unknown；也可用 AWS_ACTOR）")
+    ap.add_argument("--attempt", type=int, help="第几次尝试，≥1（缺省 1；也可用 AWS_ATTEMPT）")
+    ap.add_argument("--parent-run-id", help="重试时指向上一次 run_id（也可用 AWS_PARENT_RUN_ID）")
+    ap.add_argument("--fail-on-empty", action="store_true",
+                    help="最终 total=0 时 exit 3（默认 exit 0，失败信息仍在 JSON 里）")
     ap.add_argument("--no-relevance-rescue", action="store_true",
                     help="关闭「零相关自动换引擎重搜」（默认开：结果全部与查询不相关时换池内未试引擎有界重搜）")
     args = ap.parse_args()
     t0 = time.time()
     run_id = make_run_id()
+    ctx = resolve_context(args.trace_id, args.task_id, args.actor, args.attempt,
+                          args.parent_run_id, run_id)
     config = load_config()
     count = args.count or config.get("default_count", 10)
     timeout = config.get("timeout_seconds", 15)
@@ -708,10 +759,13 @@ def main():
             payload, age_min = hit
             payload["origin_run_id"] = payload.get("run_id")
             payload["run_id"] = run_id
+            payload.update(ctx)  # 本次调用方的上下文，而非缓存里旧 run 的上下文
             payload["cache"] = {"hit": True, "age_minutes": age_min}
             print(f"缓存命中（{age_min} 分钟前结果；--no-cache 强制重搜）", file=sys.stderr)
             write_run_log(run_id, payload, config, int((time.time() - t0) * 1000))
             _emit_json(payload, args.out)
+            if args.fail_on_empty and not payload.get("total"):
+                sys.exit(3)
             return
 
     time_filter = None
@@ -850,7 +904,7 @@ def main():
         except Exception as e:
             skipped.append(f"embed/rerank: {type(e).__name__} {str(e)[:100]}")
 
-    result = {"run_id": run_id, "query": args.query, "engine_used": used,
+    result = {"run_id": run_id, **ctx, "query": args.query, "engine_used": used,
               "served_by": served_by,
               "total": len(items), "relevant_count": rel_count,
               "warning": rel_warn,
@@ -886,6 +940,8 @@ def main():
         print(f"⚠️ 疑似招生广告/软文 {ad_stats['flagged']} 条"
               f"{'（已丢弃）' if ad_stats['dropped'] else '（已打标并下沉，复核 ad_signals）'}", file=sys.stderr)
     _emit_json(result, args.out)
+    if args.fail_on_empty and not result.get("total"):
+        sys.exit(3)
 
 
 if __name__ == "__main__":

@@ -138,7 +138,7 @@ python scripts/read_page.py "https://example.com/article"
 
 - 版本号规则：`vX.Y.Z`（大功能 / 小升级 / 修复）。
 - 每个版本对应一个 git tag，并在 [Releases](https://github.com/Solara1020/advanced-web-search/releases) 页有一份独立的更新说明——可以像翻书一样一个版本一个版本地看改了什么。
-- 当前版本：**v3.5.0**（新增 Firecrawl/Exa/TinyFish 三个免费额度引擎；`route`/`served_by` 链路审计；空结果救援成本护栏；`check_engines.py` 逐源体检；`usage.py` 本地用量；GitHub Actions 自检）。
+- 当前版本：**v3.6.0**（可追踪上下文：`--trace-id/--task-id/--actor/--attempt`；日志 schema v2 + 单行原子追加；`deep_search` 顶层/节点链路；`--fail-on-empty`；缓存 WAL；安装副本按规范移除 README）。
 
 ## 借鉴与致谢
 

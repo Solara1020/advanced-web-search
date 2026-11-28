@@ -133,7 +133,7 @@
   "log_runs": {
     "enabled": true,
     "dir": "",
-    "_说明": "运行日志（JSONL；默认用户级数据目录 logs/runs_YYYYMM.jsonl，dir 可指到任意位置如 skill 根 logs/）：run_id/查询/引擎/过滤统计/耗时；默认开启，置 enabled:false 关闭"
+    "_说明": "运行日志（JSONL；默认用户级数据目录 logs/runs_YYYYMM.jsonl，dir 可指到任意位置如 skill 根 logs/）：schema v2，含 run_id/trace_id/task_id/actor/attempt/parent_run_id/route/served_by/耗时；默认开启，置 enabled:false 关闭"
   },
   "dedupe": {
     "enabled": true,

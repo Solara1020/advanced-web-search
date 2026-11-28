@@ -18,6 +18,8 @@ from pathlib import Path
 
 import requests
 
+SKILL_VERSION = "3.6.0"
+
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 
@@ -33,6 +35,41 @@ DMXAPI_DEFAULT = {
     "base_url": "https://api.deepseek.com/v1",
     "key_source": "env:DEEPSEEK_API_KEY;secrets.json#deepseek;env:DMXAPI_KEY;secrets.json#dmxapi",
 }
+
+
+def _clean_ctx(value, default=None, limit=128):
+    """调用方上下文清洗：去换行、去首尾空白、限长；空值回落到缺省。"""
+    if value is None:
+        return default
+    s = str(value).replace("\r", " ").replace("\n", " ").strip()
+    if not s:
+        return default
+    return s[:limit]
+
+
+def resolve_context(trace_id=None, task_id=None, actor=None, attempt=None,
+                    parent_run_id=None, run_id=None):
+    """解析调用方上下文：CLI 参数优先，AWS_* 环境变量兜底，缺省保持旧行为。
+
+    trace_id 缺省 = run_id（每次调用仍可回查）；task_id / parent_run_id 缺省 null；
+    actor 缺省 unknown；attempt 缺省 1。上下文只做归属标识，不参与搜索逻辑。
+    """
+    rid = _clean_ctx(run_id, "unknown", 64)
+    tr = _clean_ctx(trace_id if trace_id is not None else os.environ.get("AWS_TRACE_ID"),
+                    rid, 128)
+    tk = _clean_ctx(task_id if task_id is not None else os.environ.get("AWS_TASK_ID"),
+                    None, 128)
+    ac = _clean_ctx(actor if actor is not None else os.environ.get("AWS_ACTOR"),
+                    "unknown", 128)
+    pr = _clean_ctx(parent_run_id if parent_run_id is not None
+                    else os.environ.get("AWS_PARENT_RUN_ID"), None, 128)
+    raw_attempt = attempt if attempt is not None else os.environ.get("AWS_ATTEMPT")
+    try:
+        at = max(1, int(raw_attempt)) if raw_attempt not in (None, "") else 1
+    except (TypeError, ValueError):
+        at = 1
+    return {"trace_id": tr, "task_id": tk, "actor": ac,
+            "attempt": at, "parent_run_id": pr}
 
 
 def user_data_dir():

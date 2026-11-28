@@ -169,6 +169,26 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 版本号从 v3.3.1 走到 v3.4.0：不是功能长胖，是让它在真实机器、真实终端、
 真实站点上少摔几跤。
 
+## v3.6.0（2026-11-28）
+
+按《Agent Skill 开发与设计研究报告》复盘后，把“多 Agent 可追溯”补齐，但不引入异步日志/外部 tracing：
+
+- **调用方上下文**：`search.py` / `deep_search.py` 新增 `--trace-id`、`--task-id`、`--actor`、
+  `--attempt`、`--parent-run-id`，并支持 `AWS_*` 环境变量；缺省 `trace_id=run_id`、
+  `actor=unknown`、`attempt=1`。上下文只做归属标识，不参与搜索逻辑。
+- **日志 schema v2**：新增 `trace_id/task_id/actor/attempt/parent_run_id/ts_iso/version/
+  warning/origin_run_id`；写入改为单行 `os.write + O_APPEND`，多进程并发不再用
+  `TextIOWrapper` 多次写。
+- **deep_search 可追踪**：顶层生成 run_id/trace_id，节点搜索把 `trace` 传给
+  `fetch_all_fused`；写一条 `kind=deep_search` 记录，`nodes` 给节点摘要、`route` 给节点级链路。
+- **P1**：`--fail-on-empty` 让 `total=0` 退出 3；SQLite 缓存启用 WAL + `busy_timeout`，
+  降低多 Agent 并发写锁冲突。
+- **规范修正**：按报告“技能目录不要放 README.md”，安装副本同步时移除 README；
+  仓库根保留 README 供 GitHub 使用。`check_docs.py` 增加 `name == 父目录名` 校验。
+
+**仍未做**：SKILL.md 正文约 9.3k tokens（cl100k），高于报告建议的 5k 预算；需要单独一轮把
+config 样例/故障表拆到 `references/`，本轮不与 P0/P1 混做。
+
 ## v3.5.0（2026-11-28）
 
 看了 `dsh-grok-search` 的工程做法，借了三条约束，没有借它的 Rust/UI 重插件路线：

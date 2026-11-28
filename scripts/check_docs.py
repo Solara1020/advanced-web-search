@@ -49,6 +49,10 @@ def verify_frontmatter(md_text):
         problems.append("frontmatter 含 CRLF 行尾（发行版统一 LF；.gitattributes 已配 eol=lf）")
     if not re.search(r"^name:\s*[a-z0-9]+(-[a-z0-9]+)*\s*$", fm, re.M):
         problems.append("name 缺失或非 kebab-case（须匹配 ^[a-z0-9]+(-[a-z0-9]+)*$）")
+    else:
+        name = re.search(r"^name:\s*(\S+)\s*$", fm, re.M).group(1)
+        if name != ROOT.name:
+            problems.append(f"name={name!r} 与父目录 {ROOT.name!r} 不一致（规范硬规则）")
     if re.search(r"^description:\s*[|>]", fm, re.M):
         block = re.search(r"^description:\s*[|>][-+]?\s*\n((?:.*\n?)*?)(?=^\S|\Z)", fm, re.M)
         if not (block and block.group(1).strip()):

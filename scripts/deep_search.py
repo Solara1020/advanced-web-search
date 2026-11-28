@@ -26,7 +26,7 @@ from pathlib import Path
 
 import requests
 
-from common import dmxapi_key, load_config, setup_stdio
+from common import dmxapi_key, load_config, resolve_context, setup_stdio
 import engines
 from read_page import read
 
@@ -110,7 +110,10 @@ def plan(question, config, budget, max_nodes):
 
 def run_node(node, config, budget, k_results=8, read_top=3):
     """单节点：搜索（fuse 融合+守门分档） → 读 top 页 → LLM 整合节点结论。"""
-    from search import fetch_all_fused, relevance_gate, relevance_grade  # 延迟导入避免环
+    from search import (annotate_route, fetch_all_fused, relevance_gate,
+                        relevance_grade)  # 延迟导入避免环
+    t_node = time.time()
+    node_route = []
     ds = config.get("deep_search") or {}
     searcher_model = ds.get("writer_model", "deepseek-v4-flash")
     dep_ctx = ""
@@ -120,7 +123,7 @@ def run_node(node, config, budget, k_results=8, read_top=3):
 
     # 1) 搜索：并发前 fuse_n 引擎 RRF 融合 + 守门分档
     #    （修复 P0 遗留：原裸 fetch 取首个成功引擎，单引擎离题垃圾直接污染节点结论）
-    items, used_engine, rel_count = [], "", None
+    items, used_engine, used_list, rel_count = [], "", [], None
     fuse_n = max(1, int(ds.get("fuse", 2)))
     order = [n for n in (config.get("engine_priority") or ["bing_html"]) if n in engines.ENGINES]
     n_try = 0
@@ -129,13 +132,18 @@ def run_node(node, config, budget, k_results=8, read_top=3):
     if n_try:
         try:
             items, used_list, _skipped = fetch_all_fused(
-                node["query"], order, k_results, 15, config, n_try)
+                node["query"], order, k_results, 15, config, n_try, trace=node_route)
             used_engine = "+".join(used_list)
-        except Exception:
+        except Exception as e:
+            node_route.append({"engine": "node", "status": "error", "results": 0,
+                               "error": f"{type(e).__name__}: {str(e)[:120]}"})
             items = []
     items = relevance_gate(items, node["query"])
     items, rel_count, rel_warn = relevance_grade(items, node["query"])
+    annotate_route(node_route, items)
     items.sort(key=lambda it: it.get("relevance") == "high", reverse=True)  # high 优先深读
+    served_by = sorted({e for it in items
+                        for e in (it.get("engines") or [it.get("engine")]) if e})
 
     # 2) 深读 top 页
     pages = []
@@ -169,7 +177,9 @@ def run_node(node, config, budget, k_results=8, read_top=3):
         conclusion = f"（节点结论生成失败：{str(e)[:80]}；可用摘要：{items[0].get('snippet','')[:200] if items else '无'}）"
 
     return {"id": node["id"], "query": node["query"], "goal": goal,
-            "engine": used_engine, "relevant_count": rel_count,
+            "engine": used_engine, "engine_used": used_list,
+            "served_by": served_by, "relevant_count": rel_count,
+            "route": node_route, "elapsed_ms": int((time.time() - t_node) * 1000),
             "sources": [p["url"] for p in pages] or [it["url"] for it in items[:3]],
             "conclusion": conclusion}
 
@@ -252,10 +262,17 @@ def write_report(question, done, config, budget):
 
 # ---------- 主流程 ----------
 
-def deep_search(question, config=None, rounds=2, max_nodes=6, timeout_s=480, verbose=True):
+def deep_search(question, config=None, rounds=2, max_nodes=6, timeout_s=480, verbose=True,
+                context=None):
     config = config or load_config()
     ds = (config.get("deep_search") or {})
     budget = Budget(ds.get("max_llm_calls", 4) + rounds * 3, ds.get("max_engine_calls", 12), timeout_s)
+    from search import make_run_id, write_run_log
+    run_id = make_run_id()
+    c = context or {}
+    ctx = resolve_context(c.get("trace_id"), c.get("task_id"), c.get("actor"),
+                          c.get("attempt"), c.get("parent_run_id"), run_id)
+    t0 = time.time()
 
     def log(msg):
         if verbose:
@@ -279,8 +296,30 @@ def deep_search(question, config=None, rounds=2, max_nodes=6, timeout_s=480, ver
         errors += errs
 
     report = write_report(question, done, config, budget)
+    route = []
+    for r in done.values():
+        for rec in (r.get("route") or []):
+            route.append({**rec, "node": r.get("id")})
+    engine_used = sorted({e for r in done.values() for e in (r.get("engine_used") or [])})
+    served_by = sorted({e for r in done.values() for e in (r.get("served_by") or [])})
+    nodes = [{"id": r.get("id"), "query": r.get("query"), "goal": (r.get("goal") or "")[:80],
+              "engine_used": r.get("engine_used"), "served_by": r.get("served_by"),
+              "relevant_count": r.get("relevant_count"), "elapsed_ms": r.get("elapsed_ms")}
+             for r in done.values()]
+    result = {
+        "run_id": run_id, **ctx, "query": question, "kind": "deep_search",
+        "engine_used": engine_used, "served_by": served_by,
+        "unit": "nodes", "total": len(done), "relevant_count": None,
+        "node_relevant_total": sum((r.get("relevant_count") or 0) for r in done.values()),
+        "warning": any(r.get("relevant_count") == 0 for r in done.values()),
+        "route": route, "nodes": nodes, "skipped": errors,
+        "cache": {"hit": False},
+    }
+    write_run_log(run_id, result, config, int((time.time() - t0) * 1000), kind="deep_search")
     return report, {"nodes": len(done), "errors": errors,
-                    "llm": budget.llm, "engine": budget.engine}
+                    "llm": budget.llm, "engine": budget.engine,
+                    "run_id": run_id, "trace_id": ctx["trace_id"],
+                    "task_id": ctx["task_id"], "actor": ctx["actor"]}
 
 
 def main():
@@ -291,14 +330,23 @@ def main():
     ap.add_argument("--rounds", type=int, default=None)
     ap.add_argument("--max-nodes", type=int, default=None)
     ap.add_argument("--timeout", type=int, default=None, help="总时限秒")
+    ap.add_argument("--trace-id", help="调用方链路 ID（缺省=run_id；也可用 AWS_TRACE_ID）")
+    ap.add_argument("--task-id", help="任务/会话 ID（缺省 null；也可用 AWS_TASK_ID）")
+    ap.add_argument("--actor", help="发起方名称（缺省 unknown；也可用 AWS_ACTOR）")
+    ap.add_argument("--attempt", type=int, help="第几次尝试，≥1（也可用 AWS_ATTEMPT）")
+    ap.add_argument("--parent-run-id", help="重试时指向上一次 run_id（也可用 AWS_PARENT_RUN_ID）")
     args = ap.parse_args()
     config = load_config()
     ds = config.get("deep_search") or {}
+    # 这里不解析缺省 trace_id：deep_search 生成 run_id 后再由 resolve_context 兜底，
+    # 否则 trace_id 会先被填成 "unknown"，丢掉"缺省=run_id"的语义。
+    ctx = {"trace_id": args.trace_id, "task_id": args.task_id, "actor": args.actor,
+           "attempt": args.attempt, "parent_run_id": args.parent_run_id}
     report, meta = deep_search(
         args.question, config=config,
         rounds=args.rounds or ds.get("rounds", 2),
         max_nodes=args.max_nodes or 6,
-        timeout_s=args.timeout or 480)
+        timeout_s=args.timeout or 480, context=ctx)
     print(report)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")

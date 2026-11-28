@@ -12,7 +12,7 @@ description: |-
 
 | 需求 | 命令 | 依赖 |
 |---|---|---|
-| 文搜网（多引擎） | `python scripts/search.py "查询词" [--count N] [--engine tavily,bing_html,...] [--fuse 2] [--cross-verify 3] [--days 7] [--no-ads] [--no-cache] [--rerank] [--embed] [--strict] [--read N] [--out 结果.json] [--no-relevance-rescue]` | requests+bs4+jieba |
+| 文搜网（多引擎） | `python scripts/search.py "查询词" [--count N] [--engine tavily,bing_html,...] [--fuse 2] [--cross-verify 3] [--days 7] [--no-ads] [--no-cache] [--rerank] [--embed] [--strict] [--read N] [--out 结果.json] [--no-relevance-rescue] [--trace-id ID] [--task-id ID] [--actor NAME] [--attempt N] [--fail-on-empty]` | requests+bs4+jieba |
 | **多引擎共识检测** | `python scripts/search.py "查询词" --cross-verify 3 --engine bing_html,baidu_html,zhipu`（标注每家结果被几个引擎共同命中：high≥3/mid=2/single=孤证 + 跨引擎数字共识） | 同上 |
 | **百科词条（Wikimedia）** | `python scripts/search.py "词条名" --engine wiki`（0.01元/次；实体索引非全文检索，命中窄，适合已知词条名的定名核实） | 智谱 key |
 | **引擎怎么选** | 读 `references/engine-comparison.md`（多维对比+决策流程+组合配方，2026-09-29 实测） | — |
@@ -28,7 +28,16 @@ description: |-
 | 图搜图·本地 | `python scripts/similar_image_local.py 目标图 图片目录 [--algo dhash\|phash]` | Pillow |
 | 结果向量化/重排 | `python scripts/embed_results.py --file 结果.json --rerank "查询词"` 或 `--dedup` | requests（默认关闭；需支持 embedding/rerank 的端点） |
 | 网页截图 | `python scripts/screenshot_page.py URL 输出.png [--full] [--selector CSS] [--wait MS] [--width N]`；批量 `URL... --outdir 目录` | playwright（系统 Chrome） |
-| 深度研究 | `python scripts/deep_search.py "问题" [--out 报告.md] [--rounds 2]` | DeepSeek 官方直连（deepseek-flash）+ engines |
+| 深度研究 | `python scripts/deep_search.py "问题" [--out 报告.md] [--rounds 2] [--trace-id ID] [--task-id ID] [--actor NAME] [--attempt N]` | DeepSeek 官方直连（deepseek-flash）+ engines |
+
+## 运行日志与追踪
+
+默认写 `logs/runs_YYYYMM.jsonl`（`config.log_runs.enabled=false` 关闭；`dir` 可改）。只记元信息，不记密钥与正文；**写日志失败静默，绝不影响搜索**。
+
+- **字段**（schema v2）：`run_id`、`trace_id`、`task_id`、`actor`、`attempt`、`parent_run_id`、`ts`/`ts_iso`、`query`、`engine_used`、`served_by`、`route`、`total`、`relevant_count`、`warning`、`cache_hit`、`origin_run_id`、`elapsed_ms`、`skipped`、`version`。
+- **上下文由调用方传**：`--trace-id` / `--task-id` / `--actor` / `--attempt` / `--parent-run-id`，也认 `AWS_TRACE_ID` / `AWS_TASK_ID` / `AWS_ACTOR` / `AWS_ATTEMPT` / `AWS_PARENT_RUN_ID`。缺省 `trace_id=run_id`、`actor=unknown`、`attempt=1`；不从查询词猜任务。
+- **多 Agent**：日志按单行 `os.write + O_APPEND` 追加，不同进程按 `trace_id`/`task_id` 归组；`deep_search` 额外写一条 `kind=deep_search` 顶层记录，`nodes` 给节点摘要、`route` 给节点级引擎链路。
+- **退出码**：默认搜索失败也 exit 0（失败信息在 JSON）；加 `--fail-on-empty` 时最终 `total=0` 退出 3，便于调用方重试。
 
 ## 执行顺序（多引擎自动降级）
 
@@ -156,7 +165,7 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
   "image_engines": ["zhipu_image", "baidu_image", "yandex"],  // zhipu_image 仅对公网图 URL 生效（本地文件自动跳过）
   "deep_search": { "planner_model": "deepseek-flash", "writer_model": "deepseek-flash",
                    "max_llm_calls": 4, "max_engine_calls": 12, "rounds": 2, "fuse": 2 },  // planner/writer 走 DeepSeek 官方直连（2026-10-15）；换模型只改这两个字段
-  "log_runs": { "enabled": true },        // 运行日志（logs/runs_YYYYMM.jsonl，已 gitignore）：run_id/查询/引擎/过滤统计；false 关闭
+  "log_runs": { "enabled": true },        // 运行日志（logs/runs_YYYYMM.jsonl，已 gitignore）：schema v2，含 run_id/trace_id/task_id/actor/attempt/route；false 关闭
   "dedupe": { "enabled": true, "title_threshold": 0.85 },  // 标题模糊去重合并（同事件转载折叠为"代表+other_sources"）；--no-merge 单次关
   "rescue": { "enabled": true, "engines": [], "allow_paid": false },  // 空结果救援：默认只换免 key 引擎；付费需显式列 engines 或 allow_paid
   "relevance_rescue": { "enabled": true, "max_engines": 2, "engines": [] },  // 零相关救援：默认只用免 key 引擎（含 firecrawl）；付费引擎需显式列在 engines

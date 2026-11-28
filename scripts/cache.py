@@ -51,6 +51,12 @@ def _db(config):
         p = _default_cache_path() / "cache.db"
         p.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(p), timeout=5)
+    # 多 Agent 并发：WAL 降低读写互斥；busy_timeout 让写锁等待而不是立刻报 locked。
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA busy_timeout=5000")
+    except Exception:
+        pass
     con.execute("CREATE TABLE IF NOT EXISTS cache "
                 "(k TEXT PRIMARY KEY, stored_at REAL, payload TEXT)")
     return con
