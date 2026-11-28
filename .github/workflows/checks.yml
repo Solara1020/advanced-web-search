@@ -14,9 +14,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install minimal deps
-        run: pip install requests beautifulsoup4 jieba PyYAML
-      - name: Docs / frontmatter gate
+        run: pip install requests beautifulsoup4 jieba PyYAML tiktoken
+      - name: Docs / frontmatter / token / evals gate
         run: python scripts/check_docs.py
+      - name: Trigger-eval schema
+        run: python scripts/eval_trigger.py --json
       - name: Secret scan
         run: python scripts/security_check.py
       - name: Compile all scripts

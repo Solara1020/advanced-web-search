@@ -28,6 +28,66 @@ KEYS = [
     "rescue.enabled", "deadline_seconds",
 ]
 
+TOKEN_LIMIT = 5000
+
+
+def estimate_tokens(text):
+    """优先 cl100k；没装 tiktoken 时用字符数/1.7 估算（中文约 1.7 字/token）。"""
+    try:
+        import tiktoken
+        return len(tiktoken.get_encoding("cl100k_base").encode(text)), "cl100k"
+    except Exception:
+        return int(len(text) / 1.7), "char/1.7"
+
+
+def check_budget(md):
+    n, how = estimate_tokens(md)
+    if n > TOKEN_LIMIT:
+        return [f"SKILL.md 约 {n} tokens（{how}）> {TOKEN_LIMIT} 预算"], f"{n} tokens（{how}）"
+    return [], f"{n} tokens（{how}）"
+
+
+def check_links(md):
+    """SKILL.md 的本地引用必须存在；外链/锚点跳过。"""
+    problems = []
+    for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", md):
+        t = target.strip()
+        if not t or t.startswith(("#", "http://", "https://", "mailto:")):
+            continue
+        t = t.split("#", 1)[0].split("?", 1)[0]
+        if not t:
+            continue
+        if not (ROOT / t).exists():
+            problems.append(f"引用不存在：{target}")
+    return problems
+
+
+def check_evals():
+    p = ROOT / "evals" / "trigger_cases.json"
+    if not p.exists():
+        return ["缺少 evals/trigger_cases.json（L1 触发评测样本）"], ""
+    try:
+        from eval_trigger import load_cases, validate
+        cases = load_cases(p)
+        problems = validate(cases)
+        if problems:
+            return [f"evals: {x}" for x in problems], ""
+        return [], f"{len(cases)} 条触发样本"
+    except Exception as e:
+        return [f"evals/trigger_cases.json 解析失败：{e}"], ""
+
+
+def load_config_sample():
+    """config 样例优先从 references/config.md 读；旧布局回退 SKILL.md。"""
+    for rel in ("references/config.md", "SKILL.md"):
+        p = ROOT / rel
+        if not p.exists():
+            continue
+        m = re.search(r"```json\n(.*?)```", p.read_text(encoding="utf-8"), re.S)
+        if m:
+            return m.group(1), rel
+    return None, None
+
 
 def verify_frontmatter(md_text):
     """SKILL.md frontmatter 校验（YAML 闸门，发布前必过）。
@@ -121,6 +181,8 @@ def dig(d, path):
 
 def main():
     md = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    problems = []
+
     # ① frontmatter YAML 闸门（发布前必过；2026-10 顶格事故的机械防线）
     fm_problems, fm_info = verify_frontmatter(md)
     if fm_problems:
@@ -129,34 +191,68 @@ def main():
             print("   -", p)
         sys.exit(1)
     print(f"✓ frontmatter YAML 闸门通过：{fm_info}")
-    # ② config 样例 vs config.json 字段比对
-    cfg_path = ROOT / "config.json"
-    if not cfg_path.exists():
-        print("（未找到 config.json，跳过字段比对——用内置默认或 config.example.json 的部署属正常）")
-        return
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    m = re.search(r"```json\n(.*?)```", md, re.S)
-    if not m:
-        print("✗ SKILL.md 未找到 config 样例代码块（```json ... ```）")
-        sys.exit(1)
-    try:
-        sample = json.loads(strip_jsonc(m.group(1)))
-    except Exception as e:
-        print(f"✗ SKILL.md config 样例解析失败：{e}")
-        sys.exit(1)
 
-    bad = []
-    for key in KEYS:
-        a, b = dig(sample, key), dig(cfg, key)
-        if a != b:
-            bad.append(f"{key}: 文档样例={a!r}  实际 config={b!r}")
-    if bad:
-        print(f"✗ 文档与 config 漂移 {len(bad)} 处：")
-        for line in bad:
-            print("   -", line)
-        print("（修 SKILL.md 样例使其与 config.json 一致，或反向修正 config）")
+    # ② 正文 token 预算（报告建议 <5,000）
+    bp, binfo = check_budget(md)
+    if bp:
+        problems += bp
+        print(f"✗ SKILL.md 预算超限：{binfo}")
+    else:
+        print(f"✓ SKILL.md 预算：{binfo}（上限 {TOKEN_LIMIT}）")
+
+    # ③ 本地引用可达（references/ 一层）
+    lp = check_links(md)
+    if lp:
+        problems += lp
+        for p in lp:
+            print(f"✗ {p}")
+    else:
+        print("✓ 本地引用全部可达")
+
+    # ④ L1 触发样本 schema
+    ep, einfo = check_evals()
+    if ep:
+        problems += ep
+        for p in ep:
+            print(f"✗ {p}")
+    else:
+        print(f"✓ 触发评测样本：{einfo}")
+
+    # ⑤ config 样例解析 + 与 config.json 比对
+    sample_text, sample_rel = load_config_sample()
+    sample_obj = None
+    if not sample_text:
+        problems.append("未找到 config 样例代码块（references/config.md 或 SKILL.md）")
+        print("✗ 未找到 config 样例代码块")
+    else:
+        try:
+            sample_obj = json.loads(strip_jsonc(sample_text))
+            print(f"✓ config 样例解析通过：{sample_rel}")
+        except Exception as e:
+            problems.append(f"config 样例解析失败（{sample_rel}）：{e}")
+            print(f"✗ config 样例解析失败（{sample_rel}）：{e}")
+
+    cfg_path = ROOT / "config.json"
+    if sample_obj is not None and not cfg_path.exists():
+        print("（未找到 config.json，跳过字段比对——用内置默认或 config.example.json 的部署属正常）")
+    elif sample_obj is not None:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        bad = []
+        for key in KEYS:
+            a, b = dig(sample_obj, key), dig(cfg, key)
+            if a != b:
+                bad.append(f"{key}: 文档样例={a!r}  实际 config={b!r}")
+        if bad:
+            problems += bad
+            print(f"✗ 文档与 config 漂移 {len(bad)} 处：")
+            for line in bad:
+                print("   -", line)
+        else:
+            print(f"✓ 文档无漂移：{len(KEYS)} 个关键字段与 config.json 一致")
+
+    if problems:
+        print(f"\n✗ 自检未通过：{len(problems)} 个问题")
         sys.exit(1)
-    print(f"✓ 文档无漂移：{len(KEYS)} 个关键字段与 config.json 一致")
 
 
 if __name__ == "__main__":

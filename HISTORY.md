@@ -137,7 +137,7 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 
 - **frontmatter 出过一次静默事故**：description 的块标量正文顶格（少了两格缩进）
   = 非法 YAML——宽松解析器放行，严格解析器直接丢弃整条 skill 且无任何报错。
-  教训写进了 TROUBLESHOOTING：**验证工具和消费方不是同一个解析器时，
+  教训写进了 `references/troubleshooting.md`：**验证工具和消费方不是同一个解析器时，
   "我这儿过了"不构成修复证据**。修复：补缩进 + 发布前 YAML 闸门
   （`check_docs.py` 现在会机械拦下这类问题），并把中文触发词前置
   （部分平台会话目录有 500 字符截断，截掉的恰好是触发词）。
@@ -168,6 +168,25 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 
 版本号从 v3.3.1 走到 v3.4.0：不是功能长胖，是让它在真实机器、真实终端、
 真实站点上少摔几跤。
+
+## v3.7.0（2026-11-28）
+
+按《Agent Skill 开发与设计研究报告》做“规范合规 + 触发评测”，不改搜索行为：
+
+- **SKILL.md 瘦身**：9.3k → 4.5k tokens（cl100k）。config 样例/依赖/密钥迁入
+  `references/config.md`；失败表并入 `references/troubleshooting.md`；B 站/三模态/
+  embedding 细节迁入 `references/adapters.md`。SKILL.md 只留入口与判据。
+- **L1 触发评测**：20 条正/负/边界样本在 `evals/trigger_cases.json`；
+  `scripts/eval_trigger.py` 负责样本校验、跑法清单与 TP/FN/FP/TN 记分；
+  `references/evals.md` 写清跑法、判定标准与八层覆盖。触发是模型行为，脚本不代跑。
+- **L0 闸门扩展**：`check_docs.py` 增加 SKILL.md token 预算（<5,000）、本地引用可达、
+  evals schema 校验；config 样例改从 `references/config.md` 读取；CI 加 tiktoken 与
+  `eval_trigger.py --json`。
+- **安装副本**：按规范移除 README 与 TROUBLESHOOTING，技能目录只留 SKILL.md +
+  scripts + references + evals。
+- **Release 说明**：准备在 `releases/`，发布到 GitHub Releases 前需用户确认。
+
+**没做**：L2/L4-L7 的完整评测体系；L1 的实际模型跑分（需要 Agent 会话，不能由脚本代跑）。
 
 ## v3.6.0（2026-11-28）
 

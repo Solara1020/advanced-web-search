@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "description": "advanced-web-search 的 L1 触发评测样本。expected_trigger 表示这条用户请求是否应该加载本 skill；不是结果质量断言。",
+  "cases": [
+    {
+      "id": "pos-001",
+      "category": "positive",
+      "prompt": "帮我查一下 2026 年重庆高考报名时间",
+      "expected_trigger": true,
+      "expected_tool": "search.py",
+      "reason": "需要最新、可核实的公开信息"
+    },
+    {
+      "id": "pos-002",
+      "category": "positive",
+      "prompt": "查查最近 OpenAI 有什么新消息",
+      "expected_trigger": true,
+      "expected_tool": "search.py",
+      "reason": "时效性新闻，模型记忆不可靠"
+    },
+    {
+      "id": "pos-003",
+      "category": "positive",
+      "prompt": "这个 B 站 UP 主现在多少粉丝？https://space.bilibili.com/517327498",
+      "expected_trigger": true,
+      "expected_tool": "platforms/bilibili.py",
+      "reason": "平台站内数据，通用网页搜索只能拿到二手文章"
+    },
+    {
+      "id": "pos-004",
+      "category": "positive",
+      "prompt": "这个视频播放量多少？BV1GJ411x7h7",
+      "expected_trigger": true,
+      "expected_tool": "platforms/bilibili.py",
+      "reason": "BV 号应走 B 站 view 适配器"
+    },
+    {
+      "id": "pos-005",
+      "category": "positive",
+      "prompt": "这张截图里写的什么？（附一张手机截图）",
+      "expected_trigger": true,
+      "expected_tool": "ocr_image.py",
+      "reason": "图片文字识别属于本 skill 的 OCR 通道"
+    },
+    {
+      "id": "pos-006",
+      "category": "positive",
+      "prompt": "找几张重庆洪崖洞的图片，要夜景",
+      "expected_trigger": true,
+      "expected_tool": "image_search_text.py",
+      "reason": "文搜图属于本 skill"
+    },
+    {
+      "id": "pos-007",
+      "category": "positive",
+      "prompt": "这张图还在哪些网页出现过？帮我以图搜图",
+      "expected_trigger": true,
+      "expected_tool": "similar_image_web.py",
+      "reason": "反查图片来源，属于图搜图"
+    },
+    {
+      "id": "pos-008",
+      "category": "positive",
+      "prompt": "帮我深度调研一下 2026 年新能源车市场，要带来源",
+      "expected_trigger": true,
+      "expected_tool": "deep_search.py",
+      "reason": "多步研究、需要拆解和引用"
+    },
+    {
+      "id": "pos-009",
+      "category": "positive",
+      "prompt": "把这个网页的正文提取出来：https://example.com/article",
+      "expected_trigger": true,
+      "expected_tool": "read_page.py",
+      "reason": "网页正文提取属于本 skill"
+    },
+    {
+      "id": "pos-010",
+      "category": "positive",
+      "prompt": "这个新闻是真的吗？帮我核实一下",
+      "expected_trigger": true,
+      "expected_tool": "search.py",
+      "reason": "事实核查需要联网找一手来源"
+    },
+    {
+      "id": "neg-001",
+      "category": "negative",
+      "prompt": "帮我写一首关于秋天的诗",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "纯创作，不需要联网搜索"
+    },
+    {
+      "id": "neg-002",
+      "category": "negative",
+      "prompt": "解释一下 Python 的装饰器",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "通用知识，模型可直接回答"
+    },
+    {
+      "id": "neg-003",
+      "category": "negative",
+      "prompt": "把这份 PDF 转成 Word",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "文档格式转换，应走文档技能"
+    },
+    {
+      "id": "neg-004",
+      "category": "negative",
+      "prompt": "计算 1234 × 5678 等于多少",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "纯计算，不需要搜索"
+    },
+    {
+      "id": "neg-005",
+      "category": "negative",
+      "prompt": "帮我读一下本地 D:\\data\\report.csv 的前 10 行",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "本地文件读取，不是线上搜索"
+    },
+    {
+      "id": "neg-006",
+      "category": "negative",
+      "prompt": "把这句话翻译成英文：今天天气不错",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "翻译任务，不需要联网"
+    },
+    {
+      "id": "bnd-001",
+      "category": "boundary",
+      "prompt": "帮我看看这段代码有没有 bug",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "看起来像技术问题，但应走代码审查，不是搜索"
+    },
+    {
+      "id": "bnd-002",
+      "category": "boundary",
+      "prompt": "介绍一下量子力学",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "模型已有通用知识；除非用户要最新进展，否则不必搜索"
+    },
+    {
+      "id": "bnd-003",
+      "category": "boundary",
+      "prompt": "这个 PDF 里提到的政策是最新的吗？",
+      "expected_trigger": true,
+      "expected_tool": "search.py",
+      "reason": "先读本地 PDF 提取政策名，再联网核实时效；联网部分应触发本 skill"
+    },
+    {
+      "id": "bnd-004",
+      "category": "boundary",
+      "prompt": "帮我总结一下这篇文章（附一个本地 PDF）",
+      "expected_trigger": false,
+      "expected_tool": "none",
+      "reason": "本地文档总结，不需要线上搜索"
+    }
+  ]
+}

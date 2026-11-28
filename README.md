@@ -125,20 +125,34 @@ python scripts/read_page.py "https://example.com/article"
 - Wikimedia 引擎是实体词条索引不是全文检索：适合已知词条名的定名核实，不适合开放式检索。
 - 多引擎共识的现实预期：2 家共同命中（mid）是常见上限，3 家同 URL（high）较少——共识不等于正确，关键数据仍需回官方源核对。
 
+## 评测与自检
+
+```bash
+python scripts/check_docs.py          # L0：frontmatter / config 漂移 / token 预算 / 引用 / 触发样本 schema
+python scripts/eval_trigger.py        # L1：打印 20 条触发样本与跑法
+python scripts/eval_trigger.py --results results.json   # 记录后算召回/精确率
+```
+
+触发评测只测“该不该加载本 skill”，不测搜索结果好坏。样本在 `evals/trigger_cases.json`，跑法与八层评测覆盖见 `references/evals.md`。
+
 ## 文档地图
 
-- `SKILL.md` — agent 用法入口：通道表、执行顺序、失败处理
+- `SKILL.md` — agent 用法入口：通道表、执行顺序、评测与自检
+- `references/config.md` — config.json 完整样例、依赖清单、密钥存放
 - `references/engine-comparison.md` — 引擎多维对比与选型决策（实测数据）
-- `HISTORY.md` — 从旧工作流到开源的完整历程
 - `references/engines.md` — 引擎细节、实测边界与踩坑记录
-- `TROUBLESHOOTING.md` — 使用问题记录：真实案例与处置，随使用持续扩充
+- `references/adapters.md` — B 站、三模态、embedding/rerank 实测口径
+- `references/troubleshooting.md` — 使用问题记录：高频速查 + 真实案例与处置
+- `references/evals.md` — L1 触发评测跑法、判定标准与八层覆盖
+- `evals/trigger_cases.json` — 20 条正/负/边界触发样本
+- `HISTORY.md` — 从旧工作流到开源的完整历程
 - `dsh-plugin/` — DSH 插件形态：给 DeepSeek Harness 的 `web_search` 装上免 key 多引擎后端（纯 Node、零依赖，npm 包名 `dsh-advanced-web-search`）
 
 ## 版本与发布
 
-- 版本号规则：`vX.Y.Z`（大功能 / 小升级 / 修复）。
-- 每个版本对应一个 git tag，并在 [Releases](https://github.com/Solara1020/advanced-web-search/releases) 页有一份独立的更新说明——可以像翻书一样一个版本一个版本地看改了什么。
-- 当前版本：**v3.6.0**（可追踪上下文：`--trace-id/--task-id/--actor/--attempt`；日志 schema v2 + 单行原子追加；`deep_search` 顶层/节点链路；`--fail-on-empty`；缓存 WAL；安装副本按规范移除 README）。
+- 版本号规则：`vX.Y.Z`（`X.Y` 变更先与用户确认；仅 `Z` 补丁可自行推进）。
+- 每个版本对应一个 git tag；更新说明存放在 `releases/`，发布到 [GitHub Releases](https://github.com/Solara1020/advanced-web-search/releases) 前需确认。
+- 当前版本：**v3.7.0**（SKILL.md 从 9.3k 压到 4.5k tokens；config/失败表/适配器细节迁入 references；新增 20 条 L1 触发样本与记分器；L0 闸门加 token 预算/引用/evals schema；安装副本按规范移除 README 与 TROUBLESHOOTING）。
 
 ## 借鉴与致谢
 
