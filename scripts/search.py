@@ -29,6 +29,9 @@ import uuid
 from common import load_config, normalize_url, sanitize_text, setup_stdio, user_data_dir
 import engines
 
+# 免 key 引擎（成本护栏默认池）。firecrawl 免 key 可用，但每月 1000 credits，仍归免费层。
+FREE_ENGINES = ("baidu_html", "firecrawl", "bing_html", "ddg_html")
+
 
 def make_run_id():
     """每次搜索一个运行标识：便于"这份结果有问题"时按 run_id 回查运行日志定位。"""
@@ -52,6 +55,8 @@ def write_run_log(run_id, result, config, elapsed_ms):
                "ad_flagged": (result.get("ad_filter") or {}).get("flagged"),
                "cache_hit": (result.get("cache") or {}).get("hit"),
                "rescued_via": result.get("rescued_via"),
+               "served_by": result.get("served_by"),
+               "route": result.get("route"),
                "quality_notes": len(result.get("quality_notes") or []),
                "elapsed_ms": elapsed_ms, "skipped": result.get("skipped")}
         with open(d / f"runs_{time.strftime('%Y%m')}.jsonl", "a", encoding="utf-8") as f:
@@ -123,6 +128,37 @@ def _sanitize_items(items):
     return items
 
 
+def _route_entry(name, status, ms=None, results=0, error=None, fallback=None):
+    """一条引擎尝试记录：status=ok/empty/error/skipped/abandoned。"""
+    row = {"engine": name, "status": status, "results": int(results or 0)}
+    if ms is not None:
+        row["ms"] = int(ms)
+    if error:
+        row["error"] = str(error)[:160]
+    if fallback:
+        row["fallback"] = fallback
+    return row
+
+
+def annotate_route(route, items):
+    """把最终结果按引擎归因：kept=最终保留条数，relevant=其中 high 条数。
+    这样能看出“某引擎返回了 10 条，但一条都没用上”的真实情况。"""
+    stats = {}
+    for it in items:
+        for e in (it.get("engines") or [it.get("engine")]):
+            if not e:
+                continue
+            d = stats.setdefault(e, {"kept": 0, "relevant": 0})
+            d["kept"] += 1
+            if it.get("relevance") == "high":
+                d["relevant"] += 1
+    for r in route:
+        s = stats.get(r.get("engine"), {})
+        r["kept"] = s.get("kept", 0)
+        r["relevant"] = s.get("relevant", 0)
+    return route
+
+
 def _emit_json(payload, out_path=None):
     """统一输出：默认 stdout；--out 直接写 UTF-8（无 BOM）文件——
     避开 PowerShell 管道默认 UTF-16/BOM 导致下游 json.load 读不了的问题。"""
@@ -139,16 +175,22 @@ def _emit_json(payload, out_path=None):
 
 
 def _run_engines_parallel(jobs, deadline=None):
-    """daemon 线程并发执行 jobs=[(name, callable)] → (结果字典, 被放弃引擎列表)。
+    """daemon 线程并发执行 jobs=[(name, callable)] → (结果字典, 被放弃引擎列表, 耗时ms字典)。
 
     deadline（秒，0/None=关）：**首个成功结果出现后**再等 N 秒，到点放弃剩余引擎（治慢引擎拖尾）。
     用 daemon 线程而非 ThreadPoolExecutor：被放弃的慢引擎不会阻塞进程退出（否则 deadline 形同虚设）。"""
     import queue
     import threading
     q = queue.Queue()
+
+    def worker(n, f):
+        t0 = time.time()
+        res = _safe_call(f)
+        q.put((n, res, int((time.time() - t0) * 1000)))
+
     for name, fn in jobs:
-        threading.Thread(target=lambda n=name, f=fn: q.put((n, _safe_call(f))), daemon=True).start()
-    got, first_ok_at, abandoned = {}, None, []
+        threading.Thread(target=worker, args=(name, fn), daemon=True).start()
+    got, timings, first_ok_at, abandoned = {}, {}, None, []
     while len(got) < len(jobs):
         if first_ok_at and deadline and (time.time() - first_ok_at) > deadline:
             abandoned = [n for n, _ in jobs if n not in got]
@@ -157,13 +199,14 @@ def _run_engines_parallel(jobs, deadline=None):
         if first_ok_at and deadline:
             wait = max(0.05, deadline - (time.time() - first_ok_at))
         try:
-            n, res = q.get(timeout=wait)
+            n, res, ms = q.get(timeout=wait)
         except queue.Empty:
             continue
         got[n] = res
+        timings[n] = ms
         if isinstance(res, list) and res and first_ok_at is None:
             first_ok_at = time.time()
-    return got, abandoned
+    return got, abandoned, timings
 
 
 
@@ -469,12 +512,14 @@ def domain_concentration(items, query="", min_items=4, ratio=0.7):
     return notes
 
 
-def fetch_all_fused(query, order, count, timeout, config, fuse_n, days=None, deadline=None):
+def fetch_all_fused(query, order, count, timeout, config, fuse_n, days=None, deadline=None,
+                    trace=None, fallback=None):
     """并发取前 fuse_n 个可用引擎，RRF 融合（互相纠偏，单引擎垃圾被稀释）。
-    deadline：首个引擎成功后最多再等 N 秒（0/None=关）——治慢引擎拖尾。"""
+    deadline：首个引擎成功后最多再等 N 秒（0/None=关）——治慢引擎拖尾。
+    trace：可选的链路记录列表（每引擎一条 status/ms/results/error）；fallback 标记本轮动机。"""
     usable = [n for n in order if n in engines.ENGINES][:fuse_n]
     jobs = [(n, (lambda n=n: _call_engine(n, query, count, timeout, config, days))) for n in usable]
-    got, abandoned = _run_engines_parallel(jobs, deadline=deadline)
+    got, abandoned, timings = _run_engines_parallel(jobs, deadline=deadline)
     lists, used, skipped = [], [], []
     for n, res in got.items():
         if isinstance(res, Exception):
@@ -492,39 +537,96 @@ def fetch_all_fused(query, order, count, timeout, config, fuse_n, days=None, dea
             skipped.append(f"{n}: 零结果")
     for n in abandoned:
         skipped.append(f"{n}: 首引擎成功后 {deadline}s 未返回（deadline 放弃等待）")
+    if trace is not None:
+        for n in usable:
+            if n not in got:
+                trace.append(_route_entry(n, "abandoned", None, 0,
+                                          f"{deadline}s deadline", fallback))
+                continue
+            res, ms = got[n], timings.get(n)
+            if isinstance(res, Exception):
+                if isinstance(res, KeyError):
+                    trace.append(_route_entry(n, "skipped", ms, 0, f"缺 key（{res}）", fallback))
+                else:
+                    trace.append(_route_entry(n, "error", ms, 0,
+                                              f"{type(res).__name__} {str(res)[:120]}", fallback))
+            elif res:
+                trace.append(_route_entry(n, "ok", ms, len(res), None, fallback))
+            else:
+                trace.append(_route_entry(n, "empty", ms, 0, None, fallback))
     merged = rrf_merge(lists)
     return merged, used, skipped
 
 
 def _call_engine(name, query, count, timeout, config, days=None):
-    """统一引擎调用入口：--days 只传给原生支持的引擎（名单外强传会 TypeError）。"""
+    """统一引擎调用入口：--days 只传给原生支持的引擎（名单外强传会 TypeError）。
+    用 daemon 线程加**单引擎硬上限**（timeout+1s）：requests 的 timeout 是单次 socket
+    操作上限，不是总时长；Bing 这类慢响应仍可能拖到 20s+。硬上限保证一个引擎不会
+    独占整轮搜索（借鉴 dsh-grok-search 的 per-provider budget）。"""
+    import threading
     fn = engines.ENGINES[name]
-    if days and name in engines.TIME_CAPABLE:
-        return fn(query, count=count, timeout=timeout, config=config, days=days)
-    return fn(query, count=count, timeout=timeout, config=config)
+    # 网络 API 引擎给更宽下限（免 key Firecrawl 冷启动实测 9-16s；wiki MCP 波动 6-30s）
+    if name in ("firecrawl", "exa", "tinyfish"):
+        timeout = max(timeout, 20)
+    elif name == "wiki":
+        timeout = max(timeout, 30)
+    box = {}
+
+    def run():
+        try:
+            if days and name in engines.TIME_CAPABLE:
+                box["v"] = fn(query, count=count, timeout=timeout, config=config, days=days)
+            else:
+                box["v"] = fn(query, count=count, timeout=timeout, config=config)
+        except Exception as e:
+            box["e"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(timeout + 1)
+    if t.is_alive():
+        raise TimeoutError(f"{name} 超过 {timeout + 1}s 未返回（单引擎硬上限）")
+    if "e" in box:
+        raise box["e"]
+    return box.get("v") or []
 
 
-def fetch_all(query, order, count, timeout, config, days=None):
+def fetch_all(query, order, count, timeout, config, days=None, trace=None, fallback=None):
     merged, used, skipped = [], [], []
     for name in order:
         fn = engines.ENGINES.get(name)
         if not fn:
             skipped.append(f"{name}: 未知引擎")
+            if trace is not None:
+                trace.append(_route_entry(name, "skipped", 0, 0, "未知引擎", fallback))
             continue
+        t0 = time.time()
         try:
             items = _call_engine(name, query, count, timeout, config, days)
+            ms = int((time.time() - t0) * 1000)
             if not items:
                 skipped.append(f"{name}: 零结果或解析失败")
+                if trace is not None:
+                    trace.append(_route_entry(name, "empty", ms, 0, None, fallback))
                 continue
             used.append(name)
             items = _sanitize_items(items)
             for it in items:
                 it["engine"] = name
                 merged.append(it)
+            if trace is not None:
+                trace.append(_route_entry(name, "ok", ms, len(items), None, fallback))
         except KeyError as e:
+            ms = int((time.time() - t0) * 1000)
             skipped.append(f"{name}: 缺 key（{e}）")
+            if trace is not None:
+                trace.append(_route_entry(name, "skipped", ms, 0, f"缺 key（{e}）", fallback))
         except Exception as e:
+            ms = int((time.time() - t0) * 1000)
             skipped.append(f"{name}: {type(e).__name__} {str(e)[:100]}")
+            if trace is not None:
+                trace.append(_route_entry(name, "error", ms, 0,
+                                          f"{type(e).__name__} {str(e)[:120]}", fallback))
     return merged, used, skipped
 
 
@@ -622,21 +724,31 @@ def main():
             print(f"⚠️ --days 被忽略：本轮引擎均不支持原生时间过滤（{attempted}）"
                   f"——建议 --engine zhipu 或 tavily", file=sys.stderr)
 
+    route = []
     if fuse_n:
         merged, used, skipped = fetch_all_fused(args.query, order, count, timeout, config, fuse_n,
-                                                days=args.days, deadline=deadline)
+                                                days=args.days, deadline=deadline, trace=route)
     else:
-        merged, used, skipped = fetch_all(args.query, order, count, timeout, config, days=args.days)
+        merged, used, skipped = fetch_all(args.query, order, count, timeout, config,
+                                          days=args.days, trace=route)
     items = dedupe(merged)
 
-    # ---- 空结果救援：初轮全空时换用尚未尝试的池内引擎有界重试一次 ----
+    # ---- 空结果救援：初轮全空时换用尚未尝试的引擎有界重试一次 ----
+    # 成本护栏：默认只换免 key 引擎；付费引擎必须显式配置 rescue.engines 或 rescue.allow_paid。
     rescued_via = None
-    if not items and (config.get("rescue") or {}).get("enabled", True):
+    rescue_cfg = config.get("rescue") or {}
+    if not items and rescue_cfg.get("enabled", True):
         tried = set(n for n in order if n in engines.ENGINES)
-        pool = [n for n in (config.get("engine_priority") or []) if n in engines.ENGINES and n not in tried]
+        if rescue_cfg.get("allow_paid"):
+            rescue_engines = config.get("engine_priority") or []
+        else:
+            rescue_engines = rescue_cfg.get("engines") or FREE_ENGINES
+        pool = [n for n in rescue_engines if n in engines.ENGINES and n not in tried]
         if pool:
             r_merged, r_used, r_skipped = fetch_all_fused(args.query, pool, count, timeout, config,
-                                                          min(2, len(pool)), days=args.days, deadline=deadline)
+                                                          min(2, len(pool)), days=args.days,
+                                                          deadline=deadline, trace=route,
+                                                          fallback="empty")
             r_items = dedupe(r_merged)
             skipped.extend([f"rescue/{s}" for s in r_skipped])
             if r_items:
@@ -644,7 +756,7 @@ def main():
                 used = used + [n for n in r_used if n not in used]
                 print(f"⚠️ 引擎池初轮全空，已救援：{r_used}", file=sys.stderr)
         else:
-            skipped.append("rescue: 无未尝试的池内引擎可用")
+            skipped.append("rescue: 无未尝试的免 key 引擎可用（付费引擎需显式配置 rescue.engines）")
 
     blocked = config.get("block_domains") or []
     if blocked:
@@ -660,15 +772,15 @@ def main():
     if (rel_count == 0 and items and not args.no_relevance_rescue
             and rr_cfg.get("enabled", True)):
         tried = set(used) | {n for n in order if n in engines.ENGINES}
-        # 默认只换免 key 的 HTML 引擎：用户显式 --engine bing_html 时不该被悄悄换成付费 API。
+        # 默认只换免 key 引擎：用户显式 --engine bing_html 时不该被悄悄换成付费 API。
         # 想让救援走付费引擎，在 config.relevance_rescue.engines 里显式列出。
-        rescue_engines = rr_cfg.get("engines") or ("bing_html", "baidu_html", "ddg_html")
+        rescue_engines = rr_cfg.get("engines") or FREE_ENGINES
         pool = [n for n in rescue_engines if n in engines.ENGINES and n not in tried]
         pool = pool[:max(1, int(rr_cfg.get("max_engines", 2)))]
         if pool:
             f_merged, f_used, f_skipped = fetch_all_fused(
                 args.query, pool, count, timeout, config, min(2, len(pool)),
-                days=args.days, deadline=deadline)
+                days=args.days, deadline=deadline, trace=route, fallback="relevance")
             f_items = relevance_gate(dedupe(f_merged), args.query)
             f_items, f_count, f_warn = relevance_grade(f_items, args.query)
             skipped.extend([f"relevance-rescue/{s}" for s in f_skipped])
@@ -703,7 +815,18 @@ def main():
     items, ad_stats = ad_filter(items, config, drop=args.no_ads)
     items = rescore(items, config.get("rescore_domains") or [])
     items = annotate_date_source(items)
+    # 最终口径重算：去重/广告过滤/--strict 之后 relevant_count 不能大于 total（旧口径会）
+    if rel_count is not None:
+        items, rel_count, rel_warn = relevance_grade(items, args.query)
+        if relevance_rescue and relevance_rescue.get("replaced"):
+            relevance_rescue["relevant_count"] = rel_count  # 与最终 total 口径一致
     quality = domain_concentration(items, args.query)
+
+    # 链路归因（放在所有过滤/去重/广告下沉之后）：每引擎最终贡献多少条、其中多少条 high；
+    # served_by 回答“谁真正服务了这次查询”（与 engine_used=尝试过且返回过结果的引擎区分）。
+    annotate_route(route, items)
+    served_by = sorted({e for it in items
+                        for e in (it.get("engines") or [it.get("engine")]) if e})
 
     if args.read:
         try:
@@ -728,9 +851,10 @@ def main():
             skipped.append(f"embed/rerank: {type(e).__name__} {str(e)[:100]}")
 
     result = {"run_id": run_id, "query": args.query, "engine_used": used,
+              "served_by": served_by,
               "total": len(items), "relevant_count": rel_count,
               "warning": rel_warn,
-              "items": items, "skipped": skipped}
+              "items": items, "route": route, "skipped": skipped}
     if rescued_via:
         result["rescued_via"] = rescued_via
     if relevance_rescue:

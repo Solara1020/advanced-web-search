@@ -169,6 +169,25 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 版本号从 v3.3.1 走到 v3.4.0：不是功能长胖，是让它在真实机器、真实终端、
 真实站点上少摔几跤。
 
+## v3.5.0（2026-11-28）
+
+看了 `dsh-grok-search` 的工程做法，借了三条约束，没有借它的 Rust/UI 重插件路线：
+
+- **免费额度引擎扩到三家**：Firecrawl（免 key，1000 credits/月≈500 次搜索）、
+  Exa（$10/月≈2500 次 Lite）、TinyFish（12000 次/天、30 次/分）。Tavily 仍是
+  1000 credits/月；Grok/xAI API 没有可依赖的免费档，没有引入。
+- **一条查询一条链路**：`route` 记录每个引擎的 ok/empty/error/skipped/abandoned、
+  耗时、结果数、最终贡献；`served_by` 回答“谁真正服务了这次查询”
+  （`engine_used` 只是“尝试过且返回过结果”）。
+- **成本护栏**：空结果救援与零相关救援默认只走免 key 引擎；付费引擎必须显式
+  配置 `rescue.engines` / `allow_paid`，不静默花钱。
+- **逐源体检与本地用量**：`check_engines.py` 把 missing_key / empty / error 分开报；
+  `usage.py` 只做本地计数，并明确写“本地计数≠服务商余额”。
+- **CI**：GitHub Actions 跑 frontmatter 闸门、文档一致性、密钥扫描、全脚本编译。
+
+顺带修了 Bing 的单引擎预算：预热与搜索原先各给一份 timeout，最坏能把一个引擎
+拖到 30 秒；现在共用一份预算。
+
 回头看，这个工具箱走了一条"合流"的路：小龙虾上的那个 local 搜索（名字从第一天起
 就叫 advanced-web-search），和后来用 API 的那支百炼搜索，最终并成了同一个项目；
 OpenClaw 时期的过滤法则与 embedding/rerank 理念，在每一代重写里都还看得见影子。

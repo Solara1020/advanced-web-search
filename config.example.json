@@ -7,6 +7,9 @@
     "enhanced_search",
     "bing_html",
     "baidu_html",
+    "firecrawl",
+    "exa",
+    "tinyfish",
     "ddg_html"
   ],
   "default_count": 10,
@@ -24,7 +27,10 @@
   "extra_headers": {},
   "api_keys": {
     "tavily": "env",
-    "dashscope": "env"
+    "dashscope": "env",
+    "exa": "env",
+    "tinyfish": "env",
+    "firecrawl": "env"
   },
   "proxy_vpn": "",
   "vpn_engines": [
@@ -37,7 +43,22 @@
   "tavily": {
     "api_base": "https://api.tavily.com",
     "search_depth": "basic",
-    "_说明": "api_base 可指向代理/镜像；search_depth 可换 advanced（更慢更全）"
+    "_说明": "api_base 可指向代理/镜像；search_depth 可换 advanced（更慢更全）；Free 1000 credits/月"
+  },
+  "firecrawl": {
+    "api_base": "https://api.firecrawl.dev/v2/search",
+    "_说明": "免 key 可用（低速率）；key 可选，放 secrets.json 的 firecrawl 或 FIRECRAWL_API_KEY。Free 1000 credits/月（约 500 次搜索）"
+  },
+  "exa": {
+    "api_base": "https://api.exa.ai/search",
+    "search_type": "lite",
+    "_说明": "需 EXA_API_KEY / secrets.json['exa']；Free $10/月（约 2500 次 Lite 搜索）；search_type 可换 auto/fast/deep（费用随之变化）"
+  },
+  "tinyfish": {
+    "api_base": "https://api.search.tinyfish.ai",
+    "location": "CN",
+    "language": "zh",
+    "_说明": "需 TINYFISH_API_KEY / secrets.json['tinyfish']；TinySearch 免费 12000 次/天（30 次/分、500 次/小时）；直连不通时把 tinyfish 加进 vpn_engines"
   },
   "dashscope": {
     "mcp_base": "https://dashscope.aliyuncs.com/api/v1/mcps",
@@ -121,13 +142,15 @@
   },
   "rescue": {
     "enabled": true,
-    "_说明": "空结果救援：初轮全空时换用未尝试的池内引擎有界重试一次，输出标 rescued_via"
+    "engines": [],
+    "allow_paid": false,
+    "_说明": "空结果救援：初轮全空时换未尝试的引擎有界重试一次。默认只换免 key 引擎（engines 留空=baidu/firecrawl/bing/ddg）；要允许付费引擎，显式列 engines 或 allow_paid:true。输出标 rescued_via"
   },
   "relevance_rescue": {
     "enabled": true,
     "max_engines": 2,
     "engines": [],
-    "_说明": "零相关救援：结果全部与查询不相关时，换 engines（留空=免 key 的 bing/baidu/ddg）里未试过的引擎并发重搜一次；命中相关结果则替换并输出 relevance_rescue 审计字段。默认不换付费引擎，避免显式 --engine bing_html 时悄悄产生 API 费用；要允许付费引擎请在此显式列出。--no-relevance-rescue 单次关闭"
+    "_说明": "零相关救援：结果全部与查询不相关时，换 engines（留空=免 key 的 baidu/firecrawl/bing/ddg）里未试过的引擎并发重搜一次；命中相关结果则替换并输出 relevance_rescue 审计字段。默认不换付费引擎，避免显式 --engine bing_html 时悄悄产生 API 费用；要允许付费引擎请在此显式列出。--no-relevance-rescue 单次关闭"
   },
   "deadline_seconds": 0
 }

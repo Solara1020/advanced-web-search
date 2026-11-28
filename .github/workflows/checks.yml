@@ -1,0 +1,23 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install minimal deps
+        run: pip install requests beautifulsoup4 jieba PyYAML
+      - name: Docs / frontmatter gate
+        run: python scripts/check_docs.py
+      - name: Secret scan
+        run: python scripts/security_check.py
+      - name: Compile all scripts
+        run: python -m py_compile scripts/*.py scripts/platforms/*.py

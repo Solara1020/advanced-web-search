@@ -1,6 +1,6 @@
 # 引擎细节参考（按需读取）
 
-## 引擎清单与费用（2026-09-27）
+## 引擎清单与费用（2026-11-28 更新）
 
 | 引擎 | 通道 | 费用 | 本机可达性 | 备注 |
 |------|------|------|-----------|------|
@@ -13,11 +13,14 @@
 | bing_html | HTML | 0 | ✅ 可达（302→cn.bing.com） | 中文复合词须加引号（关键词易被拆词）；⚠️部分查询整页被 SEO 农场占榜，见下文 |
 | baidu_html | HTML | 0 | ✅ 可达 | Scrapling TLS 指纹版；`mu` 属性直出真实 URL |
 | ddg_html | HTML | 0 | ❌ 默认被墙，开梯子后可用 | 免 key 兜底 |
+| firecrawl | API | 免费 1000 credits/月（约 500 次搜索；免 key 可用） | ✅ 2026-11-28 实测可达 | 免 key 低速率；中文长查询实测首条 bwiki/网易；有 key 更高额度 |
+| exa | API | 免费 $10/月（约 2500 次 Lite） | ✅ API 可达（无 key 返回 402） | 需 `EXA_API_KEY`；默认 type=lite；支持 startPublishedDate |
+| tinyfish | API | 免费 12000 次/天（30 次/分、500 次/小时） | ⚠️ 无 key 401；本机直连不稳，经代理可达 | 需 `TINYFISH_API_KEY`；TinySearch，支持 after_date/recency |
 | yandex 图搜 | HTML | 0 | ⚠️ 弱 | 需梯子 + 入口改版 |
 | 百度识图 | HTML | 0 | ✅ 可达 | Playwright 上传；本地文件唯一稳定通道 |
 | 智谱图像搜索 | MCP（智谱 broker） | 0.01 元/次 | ✅ 2026-09-27 实测 | 5 工具（文搜图/反向图搜/图出处/区域放大/文本网搜）；**只吃公网图片 URL** |
 
-> 结论：默认优先级 tavily → zhipu → bailian → enhanced_search → bing → baidu → ddg；缺 key 的引擎自动跳过，永远有免 key 引擎兜底。**sogou_html 与搜狗识图已于 2026-09-29 移除**（前者常态验证码无法自动化，后者上传入口下线）。
+> 结论：默认优先级 tavily → zhipu → bailian → enhanced_search → bing → baidu → firecrawl → exa → tinyfish → ddg；缺 key 的引擎自动跳过，永远有免 key 引擎兜底。**2026-11-28 新增 firecrawl/exa/tinyfish 三家免费额度引擎**；Grok/xAI API 无可依赖的免费档，未引入。**sogou_html 与搜狗识图已于 2026-09-29 移除**（前者常态验证码无法自动化，后者上传入口下线）。
 
 ## 引擎适用场景
 
@@ -115,14 +118,15 @@
 
 ## 场景路由表（按信息类型选引擎，资源最大利用）
 
-成本层级：**免 key 引擎**（bing/baidu/ddg，无限用）→ **tavily**（免费 1000 次/月，质量最高，额度有限）→ **dashscope 按次付费**（bailian/enhanced）。
+成本层级：**免 key 引擎**（bing/baidu/ddg/firecrawl，firecrawl 每月 1000 credits）→ **免费额度 API**（tavily 1000/月、exa $10/月、tinyfish 12000/天）→ **dashscope 按次付费**（bailian/enhanced）。
 
 | 信息类型 | 推荐调用 | 理由 |
 |------|---------|------|
 | **官方/权威信息**（政府政策、法规、行业标准、机构公告——任何"必须来自官方"的场景） | 默认（tavily 优先）或 `--engine tavily,bailian --fuse 2`；时效性内容查询词带年份/地域 | tavily 对官方站点命中率最高；`rescore_domains`（gov.cn/edu.cn，可在 config 改）自动置顶权威域 |
 | **要引用的数字/事实核验** | `--cross-verify 3 --engine bing_html,baidu_html,zhipu` | 多引擎共识（consensus.level）+ 跨引擎数字共识，直接看"N 家共同命中"；比 `--fuse 3` 多一层共识标注 |
 | **概念/名词的定名与背景**（某人是谁、某事件的百科级背景） | `--engine wiki`（0.01元/次）或 wiki + 通用引擎并看 | Wikimedia 词条权威且无广告；但它**不是全文检索**，命中窄、排序偶不准——通用检索面仍靠默认引擎 |
-| **日常中文泛查询**（概念解释、背景知识、科普） | `--engine bing_html,baidu_html --fuse 2` | **零成本**——别烧 tavily 额度和 dashscope 余额 |
+| **日常中文泛查询**（概念解释、背景知识、科普） | `--engine bing_html,baidu_html --fuse 2`；要免费额度兜底加 `firecrawl` | **零成本**——别烧 tavily 额度和 dashscope 余额 |
+| **免费额度优先**（不想烧 tavily/智谱） | `--engine firecrawl,bing_html,baidu_html --fuse 2`；有 key 时加 `exa`/`tinyfish` | Firecrawl 1000 credits/月；Exa $10/月；TinyFish 12000/天 |
 | **英文/国际内容** | 默认（tavily）或 `--engine ddg_html`（需梯子） | tavily 英文索引强；ddg 补国际面 |
 | **技术/开发问题**（报错、库用法、API） | 默认（tavily）或 `--engine bing_html,ddg_html`；报错信息直接作英文查询词 | stackoverflow/github 等英文技术面；免 key 可先试 bing |
 | **时效新闻/热点追踪** | `--engine enhanced_search,bailian --fuse 2` + 日期词 | 中文新闻面强；两者同账号功能重叠，普通场景二选一即可 |
@@ -145,6 +149,9 @@
 | bing_html | ⭐⭐⭐⭐ | 引号严格查询会给推荐卡（守门已治）；别给它加引号。**2026-10-01 修复整页离题**：cookie 预热 + form=QBRE（A/B 实测有效，正常查询结果不变） |
 | baidu_html | ⭐⭐⭐⭐ | **2026-09 根治**：Scrapling TLS 指纹 + `mu` 属性直出真实 URL + class-free 摘要（容器文本剥标题，免疫改版）。此前 content-right_8Zs40 类名失效致空摘要 |
 | ddg_html | ⭐⭐⭐ | 需梯子（vpn_engines 自动分流） |
+| firecrawl | ⭐⭐⭐⭐ | **2026-11-28 实测**：免 key 200；中文长查询首条 bwiki/网易；响应含 `creditsUsed`；单次 9-16s，比 bing/baidu 慢；免 key 低速率，402/429 见 TROUBLESHOOTING |
+| exa | ⭐⭐⭐⭐（待 key 实测） | 2026-11-28 API 可达，无 key 返回 402；免费 $10/月≈2500 次 Lite；默认 `type=lite`，费用低；`search_type` 可换 auto/fast/deep |
+| tinyfish | ⭐⭐⭐（待 key 实测） | 无 key 401；TinySearch 免费 12000 次/天；本机直连不稳，需代理/换网络；支持 `after_date`/`recency_minutes` |
 | enhanced_search | ⭐⭐⭐⭐ | 百炼 EnhancedSearch（search_pro）：10/10 全相关无脏结果，摘要全非空；⚠️"权威站点优先"实测打折——来源偏 sohu/toutiao 自媒体，政府页命中反不如 tavily；固定 10 条无 count 参数；与 bailian 基础版（有脏结果风险）fuse 互补好 |
 | **wiki** | ⭐⭐⭐⭐（限定名类） | **Wikimedia 百科词条，2026-09-27 接入实测**：中英文查询均可（英文词返回中文条目），`articleBody` 完整，另有 `official_url`（词条官方站）。⚠️两点如实记录：①**命中窄且排序偶不准**（查"高考"首位返回"俄罗斯高考"、"Newton"返回"曼联"、查"赋分制"零结果）——它是**实体/词条索引不是全文检索**，只适合"已知词条名的定名与背景核实"，开放式检索请用通用引擎；②服务在智谱侧，源站被墙不影响本通道。按需 `--engine wiki`，0.01 元/次 |
 

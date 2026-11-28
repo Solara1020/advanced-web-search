@@ -1,4 +1,4 @@
-# 引擎特性对比（agent 读此表后自行决定 --engine，2026-09-29 实测）
+# 引擎特性对比（agent 读此表后自行决定 --engine，2026-11-28 更新）
 
 > 本文档是"判断引擎选择"的文档层落地（工单⑦）：多维对比 + 决策流程，均出自本机实测。
 > 逐引擎细节与踩坑记录见 `engines.md`；本文只回答"这次该用哪个"。
@@ -15,6 +15,9 @@
 | bing_html | 0 | 3.8s | 10/10 非空 | ❌ | ❌ | 免 key 综合面；技术/英文尚可；**cookie 预热+QBRE 治整页离题**（2026-10-01 实测，见 TROUBLESHOOTING） | 拆词重，别加引号；偶发离题已有预热兜底 |
 | baidu_html | 0 | **1.2s（最快）** | 9/9 非空 | ❌ | ❌ | 免 key 中文面；国内政策/机构内容 | 依赖 Scrapling 指纹（改版风险自愈中）；结构改版需跟进 |
 | ddg_html | 0 | — | — | ❌ | ❌ | 免 key 国际面 | ⚠️ 需梯子（vpn_engines 分流）；本次实测梯子未开连接被重置 |
+| firecrawl | 免费1000 credits/月 | 9~16s | 10/10 非空（实测） | ❌ | ❌ | 免 key 中文面强，常直接命中 bwiki/网易 | 免 key 低速率；402/429 |
+| exa | 免费$10/月≈2500 Lite | 待实测 | 待实测 | ✅ startPublishedDate | ✅ publishedDate | 英文/技术面，type=lite 成本低 | 需 key；无 key 402 |
+| tinyfish | 免费12000次/天 | 待实测 | 待实测 | ✅ after_date/recency | ✅ date | 免费额度大，中英文均可 | 需 key；本机直连不稳 |
 | wiki | 0.01元/次 | 6~30s（波动大） | 6/6 非空 | ❌ | ❌ | **百科词条权威定名**，200+ 语言，无广告 | **实体索引非全文**：命中窄、排序偶错；延迟不稳定 |
 
 ## 二、图搜图通道对比（p~p）
@@ -46,6 +49,7 @@
 | 官方文件原文 | `search.py "site:gov.cn 关键词" --engine tavily` 或默认池 | 0~免费额度 |
 | 最近一周教育新闻 | `search.py "关键词" --engine zhipu --days 7` | 0.01元 |
 | 批量收集（>30条） | 免 key 引擎 + 查询变体轮换（见 engines.md 分页表） | 0 |
+| 零成本中文泛查询（带免费额度兜底） | `search.py "关键词" --engine firecrawl,bing_html,baidu_html --fuse 2` | 0（Firecrawl 免费额度内） |
 | 图片溯源 | `similar_image_web.py "https://图.png" --engine zhipu_pages` 后 `--engine zhipu_zoom --bbox` 收窄 | 0.01~0.02元 |
 
 ## 五、已知故障模式速查（出现即知原因）

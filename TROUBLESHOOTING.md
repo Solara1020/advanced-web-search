@@ -26,6 +26,9 @@
 | 2026-11-22 | 百度 `site:movie.douban.com` 返回无关结果 | 裸调核实：`site:` 查询触发百度安全验证（302 到 seccaptcha/bioc-static），HTTP 仍是 200，旧代码误报"零结果"；精确短语 `"沙丘" 影评` 同机实测正常 | `baidu_html` 识别验证页并抛 `RuntimeError("百度安全验证（IP 限流）…")`，`skipped` 里可见；`site:` 改用 Bing/Tavily/智谱，或等限流解除 | [当前方案] |
 | 2026-11-22 | read_page 抓 bwiki 词条页，前 60+ 行全是"编辑帮助/最近更改/全站搜索" | 正文容器按"文本最长"选，选中了含全站导航的 `#content`/`body`；`.mw-parser-output` 才是词条正文 | 改为**正文容器优先级**（article/.mw-parser-output/#mw-content-text…）+ 噪声容器剔除（.wiki-nav/#siteNotice/.mw-editsection…）+ 标题去重；新增 `--body-only` 丢列表 | [已修复] |
 | 2026-11-22 | baike.baidu.com 全通道 403；zh.wikipedia.org / zh.m.wikipedia.org 连接重置或超时 | 百科返回反爬验证页（桌面/移动 UA + Referer 均 403）；维基本机网络层不可达（requests 超时 / 10054），四层提取器都救不了网络 | 如实标注：百科改用搜索结果摘要或其他源；维基需代理。**不是 read_page 的缺陷** | [环境限制] |
+| 2026-11-28 | Bing 单引擎偶尔要 20-30 秒才返回 | 拆分测量：预热走 `www.bing.com` 实测 17-18s（DNS/重定向），真正搜索只要 0.2s；不是查询慢 | 预热改 `cn.bing.com` 且最多等 4s（best-effort，失败继续搜索）；所有引擎加单引擎硬上限 timeout+1s；实测 Bing 6.7s | [已修复] |
+| 2026-11-28 | Firecrawl 免 key 调用偶发 402/429 | 免 key 通道按 IP 限流：402=免费额度用完，429=请求过密；免费档 1000 credits/月（约 500 次搜索） | 配 `secrets.json["firecrawl"]` 提高额度；`check_engines.py --engine firecrawl` 单独确认；不要把 Firecrawl 放进高频自动池 | [当前方案] |
+| 2026-11-28 | Exa 无 key 返回 402 `X402_PAYMENT_REQUIRED`；TinyFish 无 key 返回 401 `MISSING_API_KEY` | 两家都需要 key；免费额度（Exa $10/月、TinyFish 12000 次/天）要先在各自控制台注册拿 key | key 放 `secrets.json` 的 `exa` / `tinyfish`；TinyFish 直连不稳时把 `tinyfish` 加进 `vpn_engines` | [当前方案] |
 
 ## 二、本机使用记录（各使用者自行扩充）
 

@@ -1,7 +1,7 @@
 ---
 name: advanced-web-search
 description: |-
-  通用线上搜索与研究执行器（agent skill）。常见触发（用户不一定会说"搜索"）："帮我查一下", "查查最新", "2026 分数线", "这个截图里写的什么", "B站这个UP主多少粉丝", "这个视频多少播放", "找类似图片", "以图搜图", "深度调研", "研究一下". Use when the user asks to: search the web for anything, verify or check up-to-date information, batch-collect links, read/extract the main content of any webpage (web extractor, including Cloudflare-protected sites), get Bilibili creator/video stats (fans, views, likes), find images from text, transcribe a photo or screenshot, reverse image search, OCR a picture, or run a multi-step deep research. 能力：多引擎文搜网（9 引擎自动降级、--fuse RRF 融合、--cross-verify 多引擎共识检测、--days 时间过滤、查询缓存、广告软文过滤、相关性分档）、网页正文提取四层降级（web extractor，可过 Cloudflare 反爬）、B站站内数据（粉丝/播放/点赞）、文搜图、图搜图（百度识图/智谱反向图搜/区域放大/本地哈希）、OCR 图搜文三通道、文搜视频、深度研究 deep_search（拆解→并发搜索→缺口补搜→带引用报告）、可选 embedding 向量化与 rerank 重排。
+  通用线上搜索与研究执行器（agent skill）。常见触发（用户不一定会说"搜索"）："帮我查一下", "查查最新", "2026 分数线", "这个截图里写的什么", "B站这个UP主多少粉丝", "这个视频多少播放", "找类似图片", "以图搜图", "深度调研", "研究一下". Use when the user asks to: search the web for anything, verify or check up-to-date information, batch-collect links, read/extract the main content of any webpage (web extractor, including Cloudflare-protected sites), get Bilibili creator/video stats (fans, views, likes), find images from text, transcribe a photo or screenshot, reverse image search, OCR a picture, or run a multi-step deep research. 能力：多引擎文搜网（12 引擎自动降级、--fuse RRF 融合、--cross-verify 多引擎共识检测、--days 时间过滤、查询缓存、广告软文过滤、相关性分档、route 链路审计）、网页正文提取四层降级（web extractor，可过 Cloudflare 反爬）、B站站内数据（粉丝/播放/点赞）、文搜图、图搜图（百度识图/智谱反向图搜/区域放大/本地哈希）、OCR 图搜文三通道、文搜视频、深度研究 deep_search（拆解→并发搜索→缺口补搜→带引用报告）、可选 embedding 向量化与 rerank 重排。
 ---
 
 # Advanced Web Search（通用联网搜索）
@@ -16,6 +16,8 @@ description: |-
 | **多引擎共识检测** | `python scripts/search.py "查询词" --cross-verify 3 --engine bing_html,baidu_html,zhipu`（标注每家结果被几个引擎共同命中：high≥3/mid=2/single=孤证 + 跨引擎数字共识） | 同上 |
 | **百科词条（Wikimedia）** | `python scripts/search.py "词条名" --engine wiki`（0.01元/次；实体索引非全文检索，命中窄，适合已知词条名的定名核实） | 智谱 key |
 | **引擎怎么选** | 读 `references/engine-comparison.md`（多维对比+决策流程+组合配方，2026-09-29 实测） | — |
+| **引擎体检** | `python scripts/check_engines.py [--include-paid] [--engine a,b] [--json]`（逐源状态/耗时/结果数；默认只查免 key 四家，付费源需显式点名） | 各引擎依赖 |
+| **本地用量** | `python scripts/usage.py [--months 6] [--json]`（从 run log 统计每引擎调用次数；**本地计数≠服务商余额**） | 运行日志 |
 | **网页正文提取（web extractor）** | `python scripts/read_page.py <url> [url2 ...] [--body-only]`（bs4→Playwright→StealthyFetcher→Jina 四层自动降级；默认优先正文容器并剔导航） | requests+bs4；scrapling（第三层） |
 | **B站站内数据** | `python scripts/platforms/bilibili.py card\|stat <UP主UID/空间URL>`；`view <BV号/视频URL>`（粉丝/播放/点赞/投币/竖横屏） | requests；playwright（view 风控兜底） |
 | **文搜视频（t~v）** | `python scripts/video_search_text.py "关键词" [--count N] [--out 缩略图目录]`（Bing 视频，返回真实视频 URL/来源站/上传人/上传时间，2026-09-23 新增） | requests+bs4 |
@@ -30,10 +32,12 @@ description: |-
 
 ## 执行顺序（多引擎自动降级）
 
-1. 按 `config.json` 的 `engine_priority` 顺序逐级尝试（默认 tavily → zhipu → bailian → enhanced_search → bing_html → baidu_html → ddg_html），**某引擎失败自动落到下一个**，`skipped` 字段记录每个失败原因。
+1. 按 `config.json` 的 `engine_priority` 顺序逐级尝试（默认 tavily → zhipu → bailian → enhanced_search → bing_html → baidu_html → firecrawl → exa → tinyfish → ddg_html），**某引擎失败自动落到下一个**，`skipped` 字段记录每个失败原因；`route` 字段记录每个引擎的状态/耗时/结果数/错误。
+   - **2026-11-28 新增免费额度引擎**：`firecrawl`（免 key 可用，1000 credits/月≈500 次搜索）、`exa`（需 `EXA_API_KEY`，$10/月≈2500 次 Lite）、`tinyfish`（需 `TINYFISH_API_KEY`，12000 次/天、30 次/分）。Tavily 仍是 1000 credits/月。免费额度以服务商控制台为准。
 2. **推荐 `--fuse 2`**：并发前 N 个可用引擎 + RRF 融合排序（多引擎互相纠偏，单引擎垃圾被稀释，比单引擎顺序降级质量高一档）。
 3. **关键数据核验用 `--cross-verify N`**：多引擎共识标注（高/中/孤证）+ 跨引擎数字共识；**别用默认池跑**（前3个是付费引擎），配 `--engine bing_html,baidu_html,zhipu`。
-4. **相关性如实上报 + 零相关自动换引擎**：输出含 `relevant_count`（与查询实词高度相关的条数）和每条 `relevance: high/low`。如果整轮 0 条相关，默认自动换 `relevance_rescue.engines` 里未试过的**免 key 引擎**并发重搜一次（命中则替换，输出 `relevance_rescue` 审计字段；付费引擎需显式配置才会用，避免悄悄产生费用）；`--no-relevance-rescue` 关闭。仍为 0 时给 `warning`——**看到 warning 先换查询词/换引擎，别硬编结论**。`--strict` 只保留 high 条目。
+4. **相关性如实上报 + 零相关自动换引擎**：输出含 `relevant_count`（与查询实词高度相关的条数）和每条 `relevance: high/low`；`served_by` 说明谁真正服务了这次查询，`engine_used` 只是“尝试过且返回过结果”的引擎。如果整轮 0 条相关，默认自动换 `relevance_rescue.engines` 里未试过的**免 key 引擎**并发重搜一次（命中则替换，输出 `relevance_rescue` 审计字段；付费引擎需显式配置才会用，避免悄悄产生费用）；`--no-relevance-rescue` 关闭。仍为 0 时给 `warning`——**看到 warning 先换查询词/换引擎，别硬编结论**。`--strict` 只保留 high 条目。
+   - **空结果救援同样有成本护栏**：默认只换免 key 引擎（`rescue.engines` 留空=baidu/firecrawl/bing/ddg）；要允许付费引擎需显式配置 `rescue.engines` 或 `rescue.allow_paid: true`。
 5. **招生广告/软文自动打标**（默认开）：命中多项营销信号的条目带 `ad_suspect/ad_signals` 并下沉到末尾；找学习资料类查询加 `--no-ads` 直接丢弃。
 6. **看 `quality_notes`**：出现"某引擎结果被单一域名占榜"= 该引擎排序被 SEO 农场污染（bing 实测有），本次别用该引擎结论，换查询说法复核。
 7. 跨引擎结果按 URL 规范化合并去重，`rescore_domains` 命中的域名排前。
@@ -102,6 +106,9 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
 | 百度报"百度安全验证（IP 限流）" | 百度按 IP 限流；`site:` 查询尤其易触发（精确短语 `"..."` 实测可用）。换 bing/zhipu/tavily，或等 30–60 分钟 |
 | baike.baidu.com 403 / zh.wikipedia.org 连接重置 | 站点反爬或本机网络被墙，不是提取器故障。百科改用搜索摘要/其他源；维基需代理 |
 | read_page 正文前几十行全是导航 | 已改为正文容器优先 + 噪声容器剔除；个别站仍有残留时加 `--body-only` |
+| Firecrawl 返回 402/429 | 免 key 通道按 IP 限流；402=额度用完，429=请求过密。加 `secrets.json["firecrawl"]` 提高额度，或换引擎；`check_engines.py --engine firecrawl` 可确认 |
+| Exa 返回 402 `X402_PAYMENT_REQUIRED` | 没配 key 或额度耗尽。免费 $10/月需登录 Exa 控制台拿 `EXA_API_KEY`；配好后 `--engine exa` |
+| TinyFish 返回 401 `MISSING_API_KEY` / 连接重置 | 需 `TINYFISH_API_KEY`；本机直连不稳时把 `tinyfish` 加进 `vpn_engines`（走 `proxy_vpn`） |
 | B站 view 返回 412/风控 | 脚本自动 Playwright 兜底；仍失败 → 间隔几分钟再试（风控冷却） |
 | 图搜图联网不可用 | 走降级链（OCR→文搜图 / pHash），不报错阻塞任务 |
 | OCR 空输出 | 查清晰度/旋转/字号；长图切块；换 `--via tesseract` |
@@ -120,7 +127,7 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
 
 ```json
 {
-  "engine_priority": ["tavily", "zhipu", "bailian", "enhanced_search", "bing_html", "baidu_html", "ddg_html"],
+  "engine_priority": ["tavily", "zhipu", "bailian", "enhanced_search", "bing_html", "baidu_html", "firecrawl", "exa", "tinyfish", "ddg_html"],
   "default_count": 10,
   "default_language": "zh",
   "timeout_seconds": 15,
@@ -129,11 +136,14 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
   "rescore_domains": ["gov.cn", "edu.cn"],  // 来源域名优先排序
   "block_domains": [],                   // 域名黑名单（命中即剔）
   "extra_headers": {},                   // 对抗特定站点反爬的补充头
-  "api_keys": { "tavily": "env", "dashscope": "env" },  // 只写 env 占位，明文会被忽略
+  "api_keys": { "tavily": "env", "dashscope": "env", "exa": "env", "tinyfish": "env", "firecrawl": "env" },  // 只写 env 占位，明文会被忽略
   "proxy_vpn": "http://127.0.0.1:7890",  // 梯子代理（vpn_engines 名单内引擎走它，其余直连）
-  "vpn_engines": ["ddg_html"],
-  "tavily": { "api_base": "https://api.tavily.com", "search_depth": "basic" },  // 端点/深度可换
+  "vpn_engines": ["ddg_html"],           // tinyfish 直连不稳时也加进来
+  "tavily": { "api_base": "https://api.tavily.com", "search_depth": "basic" },  // 端点/深度可换；Free 1000 credits/月
   "dashscope": { "mcp_base": "https://dashscope.aliyuncs.com/api/v1/mcps" },    // bailian/enhanced 共用前缀
+  "firecrawl": { "api_base": "https://api.firecrawl.dev/v2/search" },  // 免 key 可用（低速率）；Free 1000 credits/月
+  "exa": { "api_base": "https://api.exa.ai/search", "search_type": "lite" },  // 需 EXA_API_KEY；Free $10/月≈2500 次 Lite
+  "tinyfish": { "api_base": "https://api.search.tinyfish.ai", "location": "CN", "language": "zh" },  // 需 TINYFISH_API_KEY；Free 12000 次/天
   "cache": { "enabled": true, "ttl_hours": 6, "path": "" },  // 查询缓存（sqlite）；时效敏感 --no-cache 或调小 ttl
   "cross_verify": { "engines": 3, "title_overlap": 0.6, "min_number_engines": 2 },  // --cross-verify 默认并发引擎数/标题归并阈值/数字共识门槛
   "ad_filter": { "enabled": true, "min_signals": 2,     // 招生广告/软文：>=2 组信号才判；只打标下沉，--no-ads 才删
@@ -148,8 +158,8 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
                    "max_llm_calls": 4, "max_engine_calls": 12, "rounds": 2, "fuse": 2 },  // planner/writer 走 DeepSeek 官方直连（2026-10-15）；换模型只改这两个字段
   "log_runs": { "enabled": true },        // 运行日志（logs/runs_YYYYMM.jsonl，已 gitignore）：run_id/查询/引擎/过滤统计；false 关闭
   "dedupe": { "enabled": true, "title_threshold": 0.85 },  // 标题模糊去重合并（同事件转载折叠为"代表+other_sources"）；--no-merge 单次关
-  "rescue": { "enabled": true },          // 空结果救援：初轮全空时换未尝试的池内引擎有界重试一次（输出标 rescued_via）
-  "relevance_rescue": { "enabled": true, "max_engines": 2, "engines": [] },  // 零相关救援：默认只用免 key HTML 引擎；付费引擎需显式列在 engines
+  "rescue": { "enabled": true, "engines": [], "allow_paid": false },  // 空结果救援：默认只换免 key 引擎；付费需显式列 engines 或 allow_paid
+  "relevance_rescue": { "enabled": true, "max_engines": 2, "engines": [] },  // 零相关救援：默认只用免 key 引擎（含 firecrawl）；付费引擎需显式列在 engines
   "deadline_seconds": 0,                  // 并发搜索：首引擎成功后再等 N 秒即放弃慢引擎（0=关；--deadline 可覆盖）
   "zhipu": { "search_engine": "search_std" }  // 可换 search_pro(0.03)/search_pro_sogou(0.05)/search_pro_quark(0.05)
 }
@@ -161,7 +171,7 @@ python scripts/platforms/bilibili.py view BV1GJ411x7h7       # 单视频：播�
 
 - 必需：requests、beautifulsoup4、jieba（相关性分档）
 - 增强层：scrapling[fetchers]（百度 TLS 指纹引擎 + read_page 第三层反检测；用系统 Chrome 免下 chromium：`common.find_chrome()` 自动探测）、playwright（read_page 第二层 + B站 view 兜底；需 `playwright install chromium`）、easyocr（OCR）、Pillow（本地图搜图）
-- API 层：TAVILY_API_KEY / DASHSCOPE_API_KEY 环境变量、**DeepSeek 官方 key（`DEEPSEEK_API_KEY` 或 `secrets.json["deepseek"]`；deep_search 的 planner/writer 走官方直连 `https://api.deepseek.com/v1`）**、智谱 key（`secrets.json["zhipu"]`；**zhipu 引擎 + wiki 百科 + 图像搜索 MCP 共用，均按次计费 0.01 元起**）
+- API 层：TAVILY_API_KEY / DASHSCOPE_API_KEY 环境变量、**DeepSeek 官方 key（`DEEPSEEK_API_KEY` 或 `secrets.json["deepseek"]`；deep_search 的 planner/writer 走官方直连 `https://api.deepseek.com/v1`）**、智谱 key（`secrets.json["zhipu"]`；**zhipu 引擎 + wiki 百科 + 图像搜索 MCP 共用，均按次计费 0.01 元起**）；可选免费额度引擎：`EXA_API_KEY`（$10/月）、`TINYFISH_API_KEY`（12000 次/天）、`FIRECRAWL_API_KEY`（可选，免 key 已可用）
 
 ## 密钥存放（跨 CLI 迁移）
 

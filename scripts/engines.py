@@ -63,7 +63,9 @@ def _bing_session(timeout=10):
     if s is None:
         s = requests.Session()
         try:
-            s.get("https://www.bing.com/", headers=headers(), timeout=min(timeout, 10))
+            # 走 cn.bing.com 直连（www 实测 DNS/重定向要 17s+）；预热是 best-effort，
+            # 最多等 4s，失败也继续搜索（搜索本身实测 0.2s）。
+            s.get("https://cn.bing.com/", headers=headers(), timeout=(2, 2))
         except Exception:
             pass  # 预热失败也继续（退化为旧行为，不影响可用性）
         _bing_local.sess = s
@@ -73,9 +75,15 @@ def _bing_session(timeout=10):
 def bing_html(query, count=10, timeout=15, config=None):
     # 注意：bing 对引号严格查询常返回零结果+推荐卡片（复用b_algo类，解析即垃圾）——不加引号
     # 预热 + form=QBRE：治"整页离题诱饵页"（2026-10-01 实测，见 TROUBLESHOOTING.md）
-    url = (f"https://www.bing.com/search?q={quote_plus(query)}"
+    # 单引擎总预算：预热与搜索共用 timeout（2026-11-28 实测预热 10s + 搜索 15s 会把单引擎拖到 30s）
+    t0 = time.time()
+    sess = _bing_session(timeout)
+    remaining = max(3, timeout - (time.time() - t0))
+    conn = min(3, remaining)
+    read = max(1, remaining - conn)
+    url = (f"https://cn.bing.com/search?q={quote_plus(query)}"
            f"&count={min(max(count, 10), 50)}&mkt=zh-CN&setlang=zh-hans&form=QBRE")
-    r = _bing_session(timeout).get(url, headers=headers(), timeout=timeout)
+    r = sess.get(url, headers=headers(), timeout=(conn, read))
     soup = BeautifulSoup(r.text, "html.parser")
     items = []
     for li in soup.select("li.b_algo"):
@@ -425,18 +433,132 @@ def wiki(query, count=5, timeout=90, config=None):
     return items
 
 
+def firecrawl(query, count=10, timeout=20, config=None):
+    """Firecrawl Search（免 key 可用，低速率；有 key 则更高额度）。
+
+    2026-11-28 实测：无 key 直接 POST 返回 200，中文查询（"无尽的拉格朗日 永恒风暴 舰船"）
+    首条即 bwiki 词条；响应含 data.web[]（url/title/description）与 creditsUsed。
+    免费额度：1,000 credits/月（约 500 次搜索），key 放 secrets.json['firecrawl'] 或 FIRECRAWL_API_KEY。
+    文档：https://docs.firecrawl.dev/features/search
+    """
+    cfg = (config or {}).get("firecrawl") or {}
+    url = cfg.get("api_base") or "https://api.firecrawl.dev/v2/search"
+    hdr = headers()
+    hdr["Content-Type"] = "application/json"
+    key = api_key("firecrawl", config)
+    if key:
+        hdr["Authorization"] = f"Bearer {key}"
+    body = {"query": query, "limit": min(max(count, 1), 20), "sources": ["web"]}
+    r = requests.post(url, json=body, headers=hdr, timeout=timeout,
+                      proxies=proxies_for("firecrawl", config))
+    if r.status_code in (401, 402, 403, 429):
+        raise RuntimeError(f"Firecrawl HTTP {r.status_code}: {r.text[:160]}")
+    r.raise_for_status()
+    data = r.json()
+    items = []
+    for it in ((data.get("data") or {}).get("web") or []):
+        if not it.get("url"):
+            continue
+        items.append({"title": it.get("title") or "", "url": it["url"],
+                      "snippet": (it.get("description") or "")[:300]})
+        if len(items) >= count:
+            break
+    return items
+
+
+def exa(query, count=10, timeout=20, config=None, days=None):
+    """Exa Search（需 key；免费 $10/月，约 2,500 次 Lite 搜索）。
+
+    默认 type=lite（低成本、低延迟，从 Exa 索引直接返回，不实时抓页）；
+    config.exa.search_type 可改 auto/fast/deep 等，费用随之变化。
+    key 放 secrets.json['exa'] 或 EXA_API_KEY；文档：https://exa.ai/docs/reference/search
+    """
+    cfg = (config or {}).get("exa") or {}
+    url = cfg.get("api_base") or "https://api.exa.ai/search"
+    key = api_key("exa", config)
+    if not key:
+        raise KeyError("EXA_API_KEY / secrets.json['exa'] 未配置")
+    body = {"query": query, "numResults": min(max(count, 1), 20),
+            "type": cfg.get("search_type") or "lite",
+            "contents": {"text": {"maxCharacters": 300}}}
+    if days:
+        from datetime import date, timedelta
+        body["startPublishedDate"] = (date.today() - timedelta(days=days)).isoformat()
+    hdr = headers()
+    hdr["Content-Type"] = "application/json"
+    hdr["x-api-key"] = key
+    r = requests.post(url, json=body, headers=hdr, timeout=timeout,
+                      proxies=proxies_for("exa", config))
+    if r.status_code in (401, 402, 403, 429):
+        raise RuntimeError(f"Exa HTTP {r.status_code}: {r.text[:160]}")
+    r.raise_for_status()
+    data = r.json()
+    items = []
+    for it in data.get("results") or []:
+        if not it.get("url"):
+            continue
+        snippet = (it.get("summary") or it.get("text")
+                   or ((it.get("highlights") or [""])[0]) or "")
+        items.append({"title": it.get("title") or "", "url": it["url"],
+                      "snippet": snippet[:300],
+                      "publish_date": it.get("publishedDate") or ""})
+        if len(items) >= count:
+            break
+    return items
+
+
+def tinyfish(query, count=10, timeout=20, config=None, days=None):
+    """TinyFish TinySearch（需 key；免费 12,000 次/天，30 次/分、500 次/小时）。
+
+    2026-11-28 实测：无 key 返回 401 MISSING_API_KEY；endpoint 可经代理访问。
+    key 放 secrets.json['tinyfish'] 或 TINYFISH_API_KEY。
+    文档：https://docs.tinyfish.ai/search-api/reference
+    """
+    cfg = (config or {}).get("tinyfish") or {}
+    url = cfg.get("api_base") or "https://api.search.tinyfish.ai"
+    key = api_key("tinyfish", config)
+    if not key:
+        raise KeyError("TINYFISH_API_KEY / secrets.json['tinyfish'] 未配置")
+    params = {"query": query, "page": 0}
+    if cfg.get("location"):
+        params["location"] = cfg["location"]
+    if cfg.get("language"):
+        params["language"] = cfg["language"]
+    if days:
+        from datetime import date, timedelta
+        params["after_date"] = (date.today() - timedelta(days=days)).isoformat()
+    hdr = headers()
+    hdr["X-API-Key"] = key
+    r = _get(url, hdr, timeout, params=params, proxies=proxies_for("tinyfish", config))
+    data = r.json()
+    items = []
+    for it in data.get("results") or []:
+        if not it.get("url"):
+            continue
+        items.append({"title": it.get("title") or "", "url": it["url"],
+                      "snippet": (it.get("snippet") or "")[:300],
+                      "publish_date": it.get("date") or ""})
+        if len(items) >= count:
+            break
+    return items
+
+
 ENGINES = {"bing_html": bing_html, "ddg_html": ddg_html, "baidu_html": baidu_html,
+           "firecrawl": firecrawl, "exa": exa, "tinyfish": tinyfish,
            "tavily": tavily, "bailian": bailian,
            "enhanced_search": enhanced_search,
            "zhipu": zhipu, "zhipu_sogou": zhipu_sogou, "wiki": wiki}
 
 # 原生支持时间过滤（--days）的引擎；名单外的引擎收到 days 也不支持，search.py 如实标注
-TIME_CAPABLE = {"zhipu", "zhipu_sogou", "tavily"}
+TIME_CAPABLE = {"zhipu", "zhipu_sogou", "tavily", "exa", "tinyfish"}
 
 # 引擎可达性备注（写入结果便于排障）
 NOTES = {
     "bing_html": "国内可达；预热 cookie+QBRE 治整页离题（2026-10-01 实测）",
     "ddg_html": "默认网络被墙，需梯子（vpn_engines 分流自动走代理）",
+    "firecrawl": "免 key 可用（低速率）；免费 1000 credits/月（约 500 次搜索），有 key 更高额度。2026-11-28 中文实测正常",
+    "exa": "需 EXA_API_KEY；免费 $10/月（约 2500 次 Lite 搜索）；默认 type=lite，config.exa.search_type 可换",
+    "tinyfish": "需 TINYFISH_API_KEY；TinySearch 免费 12000 次/天（30 次/分、500 次/小时）；本机需代理时把 tinyfish 加进 vpn_engines",
     "tavily": "免费 1000 次/月，需 TAVILY_API_KEY；索引为 AI 检索调优，官方页命中率最高",
     "bailian": "需 DASHSCOPE_API_KEY；国内直连，中文质量高",
     "enhanced_search": "需 DASHSCOPE_API_KEY；IQS 增强版，权威站点优先；固定 10 条无 count 参数；按次计费（额度以百炼控制台为准）",
