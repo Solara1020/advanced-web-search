@@ -151,6 +151,7 @@ python scripts/eval_trigger.py --results results.json   # 记录后算召回/精
 ## 版本与发布
 
 - 版本号规则：`vX.Y.Z`（`X.Y` 变更先与用户确认；仅 `Z` 补丁可自行推进）。
+- 未来版本规划见 [`ROADMAP.md`](ROADMAP.md)（3.8 性能与安全地基 / 3.9 可观测与评测 / 4.0 架构升级）。
 - 每个版本对应一个 git tag；更新说明存放在 `releases/`，发布到 [GitHub Releases](https://github.com/Solara1020/advanced-web-search/releases) 前需确认。
 - 当前版本：**v3.7.1**（反爬墙识别与请求礼貌化：403/404 不盲目重试、429 尊重 Retry-After、Bing/DDG/read_page 识别挑战页、B 站风控分类、图搜上传校验与 Referer；不做验证码破解/指纹轮换）。
 
