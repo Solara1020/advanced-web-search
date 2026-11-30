@@ -152,7 +152,7 @@ python scripts/eval_trigger.py --results results.json   # 记录后算召回/精
 
 - 版本号规则：`vX.Y.Z`（`X.Y` 变更先与用户确认；仅 `Z` 补丁可自行推进）。
 - 每个版本对应一个 git tag；更新说明存放在 `releases/`，发布到 [GitHub Releases](https://github.com/Solara1020/advanced-web-search/releases) 前需确认。
-- 当前版本：**v3.7.0**（SKILL.md 从 9.3k 压到 4.5k tokens；config/失败表/适配器细节迁入 references；新增 20 条 L1 触发样本与记分器；L0 闸门加 token 预算/引用/evals schema；安装副本按规范移除 README 与 TROUBLESHOOTING）。
+- 当前版本：**v3.7.1**（反爬墙识别与请求礼貌化：403/404 不盲目重试、429 尊重 Retry-After、Bing/DDG/read_page 识别挑战页、B 站风控分类、图搜上传校验与 Referer；不做验证码破解/指纹轮换）。
 
 ## 借鉴与致谢
 

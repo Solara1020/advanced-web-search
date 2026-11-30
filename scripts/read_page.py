@@ -25,7 +25,8 @@ import sys
 import requests
 from bs4 import BeautifulSoup
 
-from common import headers, load_config, proxies_for, sanitize_text, setup_stdio
+from common import (headers, load_config, looks_blocked, proxies_for,
+                    sanitize_text, setup_stdio)
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -52,7 +53,7 @@ NOISE_SELECTORS = (
 
 
 def _fetch(url, timeout=15, config=None):
-    return requests.get(url, headers={"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9"},
+    return requests.get(url, headers=headers(),
                         timeout=timeout, proxies=proxies_for("_read_direct", config) or None)
 
 
@@ -109,6 +110,8 @@ def _soup_to_markdown(soup, body_only=False):
 def read_via_bs4(url, timeout=15, config=None, body_only=False):
     r = _fetch(url, timeout, config)
     r.raise_for_status()
+    if looks_blocked(r.text, r.status_code):
+        raise RuntimeError("反爬拦截页（bs4 层）")
     soup = BeautifulSoup(r.content, "html.parser", from_encoding=r.apparent_encoding)
     return _soup_to_markdown(soup, body_only=body_only)
 
@@ -127,6 +130,8 @@ def read_via_playwright(url, timeout=30, body_only=False):
             html = pg.content()
         finally:
             b.close()
+    if looks_blocked(html):
+        raise RuntimeError("反爬拦截页（playwright 层）")
     return _soup_to_markdown(BeautifulSoup(html, "html.parser"), body_only=body_only)
 
 
@@ -145,6 +150,8 @@ def read_via_stealthy(url, timeout=60, body_only=False):
     if r.status != 200:
         raise RuntimeError(f"stealthy status {r.status}")
     html = r.body.decode("utf-8", "ignore") if isinstance(r.body, bytes) else str(r.body)
+    if looks_blocked(html):
+        raise RuntimeError("反爬拦截页（stealthy 层）")
     return _soup_to_markdown(BeautifulSoup(html, "html.parser"), body_only=body_only)
 
 
@@ -160,6 +167,8 @@ def read_via_jina(url, timeout=40, config=None):
                      headers=hdr, proxies=proxy)
     r.raise_for_status()
     text = r.text
+    if looks_blocked(text, r.status_code):
+        raise RuntimeError("反爬拦截页（jina 层）")
     m = re.match(r"Title:\s*(.+)", text)
     title = m.group(1).strip() if m else ""
     body = text.split("Markdown Content:", 1)[-1].strip() if "Markdown Content:" in text else text

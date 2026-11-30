@@ -137,9 +137,15 @@ def search_multi(query, count, order):
     return interleaved[:int(count * 1.5)], used, notes
 
 
-def download(url, path):
-    resp = requests.get(url, headers=HEADERS, timeout=20)
+def download(url, path, referer=None):
+    hdr = dict(HEADERS)
+    if referer:
+        hdr["Referer"] = referer  # 图片 CDN 常做盗链检查；来源页是合法 Referer
+    resp = requests.get(url, headers=hdr, timeout=20)
     resp.raise_for_status()
+    ctype = (resp.headers.get("Content-Type") or "").lower()
+    if ctype and not (ctype.startswith("image/") or "octet-stream" in ctype):
+        raise RuntimeError(f"返回不是图片（Content-Type: {ctype}）")
     with open(path, "wb") as f:
         f.write(resp.content)
     return os.path.getsize(path)
@@ -172,7 +178,7 @@ def main():
             p = os.path.join(out_dir, f"{i+1:02d}{ext}")
             try:
                 it["downloaded"] = p
-                it["size"] = download(it["url"], p)
+                it["size"] = download(it["url"], p, it.get("source_page") or None)
             except Exception as e:
                 it["download_error"] = str(e)[:80]
     print(json.dumps({"query": args.query, "engine_used": used, "notes": notes,

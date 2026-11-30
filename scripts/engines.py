@@ -20,6 +20,7 @@
 """
 import json
 import logging
+import random
 import re
 import threading
 import time
@@ -28,26 +29,52 @@ from urllib.parse import quote_plus, parse_qs, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from common import api_key, dashscope_key, headers, normalize_url, proxies_for
+from common import (api_key, dashscope_key, headers, looks_blocked,
+                    normalize_url, proxies_for)
 
 # scrapling 默认 INFO 会往 stderr 打 "Fetched (200) ..."，在 PowerShell 里像报错；
 # 只保留 WARNING 及以上（解析失败等真正需要看见的信息）。
 logging.getLogger("scrapling").setLevel(logging.WARNING)
 
 
-# 优雅重试一次（反爬多为瞬时）
+def _retry_after(resp, default=2.0):
+    """解析 Retry-After（秒）；HTTP 日期格式不展开，按 default 处理。上限 10s。"""
+    try:
+        return min(max(float(resp.headers.get("Retry-After", "")), 0), 10.0)
+    except Exception:
+        return default
+
+
+# 只对瞬时故障重试；403/404/401 这类确定性失败不重试，避免重复撞墙。
 def _get(url, hdr=None, timeout=15, params=None, proxies=None):
     last = None
-    for _ in range(2):
+    for attempt in range(2):
         try:
             r = requests.get(url, headers=hdr or headers(), timeout=timeout,
                              params=params, proxies=proxies)
-            r.raise_for_status()
-            return r
-        except Exception as e:
+        except (requests.ConnectionError, requests.Timeout) as e:
             last = e
-            time.sleep(1.5)
-    raise last
+            if attempt == 0:
+                time.sleep(1.0 + random.uniform(0.2, 0.8))
+                continue
+            raise
+        if r.status_code == 429:
+            last = RuntimeError(f"HTTP 429（请求过密）: {url}")
+            if attempt == 0:
+                time.sleep(_retry_after(r) + random.uniform(0.2, 0.8))
+                continue
+            raise last
+        if 500 <= r.status_code < 600:
+            last = r
+            if attempt == 0:
+                time.sleep(1.0 + random.uniform(0.2, 0.8))
+                continue
+            r.raise_for_status()
+        r.raise_for_status()  # 4xx 直接抛，不浪费一次重试
+        return r
+    if isinstance(last, Exception):
+        raise last
+    raise RuntimeError(f"请求失败: {url}")
 
 
 # ---------- 免 key HTML 引擎 ----------
@@ -84,6 +111,10 @@ def bing_html(query, count=10, timeout=15, config=None):
     url = (f"https://cn.bing.com/search?q={quote_plus(query)}"
            f"&count={min(max(count, 10), 50)}&mkt=zh-CN&setlang=zh-hans&form=QBRE")
     r = sess.get(url, headers=headers(), timeout=(conn, read))
+    if r.status_code >= 400:
+        raise RuntimeError(f"Bing HTTP {r.status_code}——换引擎或稍后重试")
+    if looks_blocked(r.text, r.status_code):
+        raise RuntimeError("Bing 反爬拦截页——换引擎或稍后重试")
     soup = BeautifulSoup(r.text, "html.parser")
     items = []
     for li in soup.select("li.b_algo"):
@@ -104,6 +135,8 @@ def ddg_html(query, count=10, timeout=15, config=None):
                       headers=headers(), timeout=timeout,
                       proxies=proxies_for("ddg_html", config))
     r.raise_for_status()
+    if looks_blocked(r.text, r.status_code):
+        raise RuntimeError("DuckDuckGo 反爬/异常页——检查代理或换引擎")
     soup = BeautifulSoup(r.text, "html.parser")
     items = []
     for a in soup.select("a.result__a"):

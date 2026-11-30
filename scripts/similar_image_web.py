@@ -20,6 +20,7 @@ import argparse
 import json
 import re
 import sys
+from pathlib import Path
 
 import requests
 
@@ -338,16 +339,39 @@ URL_ONLY_ENGINES = {"zhipu_image", "zhipu_pages", "zhipu_zoom"}
 
 
 def _with_retry(fn, *args, retries=2, pause=2, **kw):
+    """只重试瞬时故障；页面改版/无上传入口/文件不存在等确定性失败直接透传。"""
+    import time
     last = None
     for i in range(retries + 1):
         try:
             return fn(*args, **kw)
-        except Exception as e:
+        except (FileNotFoundError, RuntimeError):
+            raise
+        except (requests.ConnectionError, requests.Timeout, TimeoutError) as e:
             last = e
             if i < retries:
-                import time
-                time.sleep(pause)
+                time.sleep(pause * (i + 1))
+        except Exception:
+            raise
     raise last
+
+
+def _validate_local_image(path):
+    """上传前校验：存在、非空、≤10MB、jpg/png/webp/gif magic bytes。"""
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"图片不存在：{path}")
+    size = p.stat().st_size
+    if size <= 0:
+        raise ValueError(f"图片为空：{path}")
+    if size > 10 * 1024 * 1024:
+        raise ValueError(f"图片超过 10MB：{path}")
+    head = p.read_bytes()[:12]
+    ok = (head.startswith(b"\xff\xd8") or head.startswith(b"\x89PNG")
+          or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")
+          or head.startswith(b"GIF8"))
+    if not ok:
+        raise ValueError(f"不是支持的图片格式（jpg/png/webp/gif）：{path}")
 
 
 def main():
@@ -366,6 +390,13 @@ def main():
 
     attempts = []
     is_url = _is_url(args.image)
+    if not is_url:
+        try:
+            _validate_local_image(args.image)
+        except Exception as e:
+            print(json.dumps({"error": f"本地图片校验失败：{e}", "input": args.image},
+                             ensure_ascii=False))
+            sys.exit(2)
     for eng in order:
         fn = ENGINES.get(eng)
         if not fn:

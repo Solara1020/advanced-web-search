@@ -31,6 +31,15 @@
 | 缓存返回了旧结果 | 输出 `cache.hit=true` 带 `age_minutes`；时效敏感查询加 `--no-cache`，或调小 `config.cache.ttl_hours` |
 | config.json 改了没生效 | 确认在 skill 根目录（与 SKILL.md 同级）、JSON 无尾逗号；CLI 参数优先于 config |
 
+## 一·五、反爬墙处理（2026-11-30）
+
+- `_get` 只对超时/连接错误/5xx/429 重试；403/404/401 直接报错，不再盲目重试。429 尊重 `Retry-After`（上限 10s），重试带抖动。
+- Bing / DuckDuckGo 返回的“Just a moment / unusual traffic / 人机验证 / anomaly”挑战页会被识别为 `error`，不再伪装成“零结果”。
+- `read_page` 四层（bs4 → playwright → stealthy → jina）都会识别挑战页；识别到就继续降级，不把挑战页正文当结果。
+- B 站 `-352/-412` 单独抛 `BiliRiskError`，提示冷却 5-10 分钟；`-404` 不再触发 Playwright 兜底，避免重复撞墙。
+- 图搜图上传前校验本地文件（存在、非空、≤10MB、jpg/png/webp/gif magic bytes）；图片/视频下载带来源页 Referer。
+- **不做**：自动打码/过滑块、轮换 UA/指纹池、代理 IP 池刷量——这些是过度对抗，稳定性差且违背“降级而非破解”的原则。
+
 ## 二、完整问题库
 
 | 日期 | 现象 | 根因（查证结果） | 处置 | 状态 |

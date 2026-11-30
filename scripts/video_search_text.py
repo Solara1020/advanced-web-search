@@ -107,7 +107,9 @@ def main():
             if not it.get("thumb"):
                 continue
             try:
-                r = requests.get(it["thumb"], headers=HEADERS, timeout=15)
+                r = requests.get(it["thumb"],
+                                 headers={**HEADERS, "Referer": "https://www.bing.com/"},
+                                 timeout=15)
                 ext = ".jpg" if "jpeg" in r.headers.get("content-type", "") else ".png"
                 p = os.path.join(args.out, f"{i+1:02d}{ext}")
                 open(p, "wb").write(r.content)

@@ -30,6 +30,27 @@ DEFAULT_HEADERS = {
     "Accept-Encoding": "gzip, deflate",
 }
 
+# 反爬/人机验证页的“强特征”。只认挑战页特有的短句，避免把讨论“验证码”的正常文章误判。
+BOT_WALL_MARKERS = (
+    "just a moment", "cf-challenge", "cf_chl_opt", "attention required",
+    "checking your browser", "verify you are human", "unusual traffic",
+    "访问过于频繁", "请求过于频繁", "人机验证", "请完成验证",
+    "请输入验证码", "百度安全验证",
+)
+
+
+def looks_blocked(text, status=None):
+    """粗判响应是不是反爬/人机验证页。只做“识别并降级”，不尝试破解验证码。"""
+    s = (text or "")[:6000].lower()
+    if any(m in s for m in BOT_WALL_MARKERS):
+        return True
+    # DuckDuckGo 的 anomaly 页可能返回 200/202；只在带 duckduckgo 特征时认
+    if "anomaly" in s and ("duckduckgo" in s or status == 202):
+        return True
+    if status in (403, 429) and ("cloudflare" in s or "captcha" in s):
+        return True
+    return False
+
 # LLM 文本通道默认（现任：DeepSeek 官方直连；2026-10-15 由 DMXAPI 切换而来）
 DMXAPI_DEFAULT = {
     "base_url": "https://api.deepseek.com/v1",

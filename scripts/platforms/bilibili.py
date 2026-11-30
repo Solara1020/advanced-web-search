@@ -49,12 +49,21 @@ def _session():
     return _SESSION
 
 
+class BiliRiskError(RuntimeError):
+    """B 站风控（-352/-412）：应冷却，不要立刻重试或反复开浏览器。"""
+
+
 def _get_json(url, params=None, timeout=15):
     r = _session().get(url, params=params, timeout=timeout)
     r.raise_for_status()
     data = r.json()
-    if data.get("code") != 0:
-        raise RuntimeError(f"B站API code={data.get('code')} msg={data.get('message', '')[:80]}")
+    code = data.get("code")
+    if code in (-352, -412):
+        raise BiliRiskError(
+            f"B站风控 code={code} msg={data.get('message', '')[:80]}"
+            f"——已被限流，建议冷却 5-10 分钟再试")
+    if code != 0:
+        raise RuntimeError(f"B站API code={code} msg={data.get('message', '')[:80]}")
     return data.get("data") or {}
 
 
@@ -154,8 +163,8 @@ def view(arg):
     target = _bvid_of(arg)
     try:
         d = _get_json("https://api.bilibili.com/x/web-interface/view", params=target)
-    except Exception as e:
-        # 412/-352 风控 → Playwright 兜底（仅支持 bvid；av 号先换算失败则原样报错）
+    except BiliRiskError as e:
+        # 只有 -352/-412 风控才值得开 Playwright 兜底；-404 等确定性失败不重复撞墙。
         bvid = target.get("bvid")
         if not bvid:
             raise
