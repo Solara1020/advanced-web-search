@@ -30,11 +30,7 @@
                  "whitelist_domains": [] },             // 在内置 gov.cn/edu.cn/chsi.com.cn/cqksy.cn 等之上追加豁免域
   "mcp": { "broker_base": "https://open.bigmodel.cn/api/mcp-broker/proxy/{service}/mcp",
            "services": { "wiki": "wiki", "image-search": "image-search" } },  // 智谱 MCP（用 secrets.json 的 zhipu key）
-  "embed": { "enabled": false, "model": "text-embedding-3-large", "batch": 50 },
-  "rerank": { "enabled": false, "model": "qwen3-rerank", "topk": 20 },  // /v1/rerank 真端点，失败自动回退余弦
   "image_engines": ["zhipu_image", "baidu_image", "yandex"],  // zhipu_image 仅对公网图 URL 生效（本地文件自动跳过）
-  "deep_search": { "planner_model": "deepseek-flash", "writer_model": "deepseek-flash",
-                   "max_llm_calls": 4, "max_engine_calls": 12, "rounds": 2, "fuse": 2 },  // planner/writer 走 DeepSeek 官方直连（2026-10-15）；换模型只改这两个字段
   "log_runs": { "enabled": true },        // 运行日志（logs/runs_YYYYMM.jsonl，已 gitignore）：schema v2，含 run_id/trace_id/task_id/actor/attempt/route；false 关闭
   "dedupe": { "enabled": true, "title_threshold": 0.85 },  // 标题模糊去重合并（同事件转载折叠为"代表+other_sources"）；--no-merge 单次关
   "rescue": { "enabled": true, "engines": [], "allow_paid": false },  // 空结果救援：默认只换免 key 引擎；付费需显式列 engines 或 allow_paid
@@ -50,13 +46,14 @@
 
 - 必需：requests、beautifulsoup4、jieba（相关性分档）。
 - 增强层：scrapling[fetchers]（百度 TLS 指纹引擎 + read_page 第三层反检测；用系统 Chrome 免下 chromium：`common.find_chrome()` 自动探测）、playwright（read_page 第二层 + B 站 view 兜底；需 `playwright install chromium`）、easyocr（OCR）、Pillow（本地图搜图）。
-- API 层：`TAVILY_API_KEY` / `DASHSCOPE_API_KEY` 环境变量、DeepSeek 官方 key（`DEEPSEEK_API_KEY` 或 `secrets.json["deepseek"]`；deep_search 的 planner/writer 走 `https://api.deepseek.com/v1`）、智谱 key（`secrets.json["zhipu"]`；zhipu 引擎 + wiki + 图像搜索 MCP 共用，按次计费 0.01 元起）；可选免费额度引擎：`EXA_API_KEY`（$10/月）、`TINYFISH_API_KEY`（12000 次/天）、`FIRECRAWL_API_KEY`（可选，免 key 已可用）。
+- API 层：`TAVILY_API_KEY` / `DASHSCOPE_API_KEY` 环境变量、智谱 key（`secrets.json["zhipu"]`；zhipu 引擎 + wiki + 图像搜索 MCP 共用，按次计费 0.01 元起）；可选免费额度引擎：`EXA_API_KEY`（$10/月）、`TINYFISH_API_KEY`（12000 次/天）、`FIRECRAWL_API_KEY`（可选，免 key 已可用）。
+- 不含 LLM key：深度调研编排、结果重排、视觉转录由调用方 harness（Agent）负责，本 skill 只持有搜索/检索类 key。
 
 ## 密钥存放（跨 CLI 迁移）
 
-读取优先级：**环境变量 → `secrets.json`（skill 根目录）→ 各 CLI 私有配置兜底**。
+读取优先级：**环境变量 → `secrets.json`（skill 根目录）**。
 
-- `secrets.json` 与 `SKILL.md` 同级，结构 `{"deepseek": "...", "tavily": "...", "dashscope": "...", "zhipu": "..."}`，键名即服务名；`deepseek` 为现任 LLM 通道（DeepSeek 官方直连）。
+- `secrets.json` 与 `SKILL.md` 同级，结构 `{"tavily": "...", "dashscope": "...", "zhipu": "..."}`，键名即服务名。
 - 换 CLI 迁移时把整个 skill 目录拷走即带走密钥，新环境无需重配 env。
 - ⚠️ 该文件含明文 key：仅限本机与私有迁移，**禁止提交公共仓库/共享/截图**。
 - env 存在时优先于 `secrets.json`（不破坏已有部署）。

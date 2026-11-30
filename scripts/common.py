@@ -3,12 +3,12 @@
 """公共助手：config.json 读取、密钥解析、请求头与 URL 工具。
 
 密钥安全约定（重要）：
-- 读取优先级：环境变量 → secrets.json（skill 根目录）→ 各 CLI 私有配置兜底。
+- 读取优先级：环境变量 → secrets.json（skill 根目录）。
 - secrets.json 的值支持 **"env:VAR_NAME" 指针写法**（读取时去环境变量取，不落明文）——
   "随目录迁移"与"不明文落盘"可以兼得；直接写明文亦可，但该文件仅限本机与私有迁移，
   不得提交公共仓库/共享。
 - config.json 的 api_keys 段只允许写 "env" 占位；写明文会被告警并忽略。
-- DMXAPI 兜底：`.zcode/v2/config.json` 中 name=DMXAPI 的 provider 段 apiKey。
+- 本 skill 只持有**搜索/检索类** API key；LLM 编排、视觉、重排一律由 harness 负责。
 """
 import json
 import os
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import requests
 
-SKILL_VERSION = "3.6.0"
+SKILL_VERSION = "3.7.2"
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -50,12 +50,6 @@ def looks_blocked(text, status=None):
     if status in (403, 429) and ("cloudflare" in s or "captcha" in s):
         return True
     return False
-
-# LLM 文本通道默认（现任：DeepSeek 官方直连；2026-10-15 由 DMXAPI 切换而来）
-DMXAPI_DEFAULT = {
-    "base_url": "https://api.deepseek.com/v1",
-    "key_source": "env:DEEPSEEK_API_KEY;secrets.json#deepseek;env:DMXAPI_KEY;secrets.json#dmxapi",
-}
 
 
 def _clean_ctx(value, default=None, limit=128):
@@ -180,7 +174,7 @@ def normalize_url(url):
 
 def _secrets():
     """secrets.json（skill 根目录）：用户授权的明文密钥层，跨 CLI 迁移随目录走。
-    结构：{"dmxapi": "...", "tavily": "...", "dashscope": "..."}，键名即引擎/服务名。"""
+    结构：{"tavily": "...", "dashscope": "..."}，键名即引擎/服务名。"""
     p = Path(__file__).resolve().parent.parent / "secrets.json"
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
@@ -196,43 +190,6 @@ def _resolve_secret(value):
     if v.startswith("env:"):
         return os.environ.get(v[4:].strip(), "").strip()
     return v
-
-
-def dmxapi_key(config=None):
-    """LLM 通道 key（现任：DeepSeek 官方直连，2026-10-15 起；函数名保留——调用方众多）。
-    读取顺序：env DEEPSEEK_API_KEY → secrets.json["deepseek"]（支持 "env:VAR" 指针）
-    → env DMXAPI_KEY → secrets.json["dmxapi"] → .zcode/v2/config.json 兜底。
-    base_url 见 config.dmxapi.base_url（现为 https://api.deepseek.com/v1）。
-
-    实测结构（2026-08-23）：.zcode 配置顶层键为单数 `provider`，
-    provider id 为 uuid，段内 name='DMXAPI'，key 在 options.apiKey，baseURL 在 options.baseURL。
-    """
-    env_val = (os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("DMXAPI_KEY") or "").strip()
-    if env_val:
-        return env_val
-    sec = _resolve_secret(_secrets().get("deepseek")) or _resolve_secret(_secrets().get("dmxapi"))
-    if sec:
-        return sec
-    cand = Path.home() / ".zcode" / "v2" / "config.json"
-    try:
-        data = json.loads(cand.read_text(encoding="utf-8"))
-        providers = data.get("provider") or data.get("providers") or {}
-        if isinstance(providers, dict):
-            providers = list(providers.values())
-        for p in providers:
-            if not isinstance(p, dict):
-                continue
-            opts = p.get("options") or {}
-            if not isinstance(opts, dict):
-                continue
-            sig = str(p.get("name", "")) + str(opts.get("baseURL", ""))
-            if "DMXAPI" in sig or "dmxapi" in sig.lower():
-                key = opts.get("apiKey") or ""
-                if key:
-                    return key
-    except Exception:
-        pass
-    return None
 
 
 def api_key(name, config=None):

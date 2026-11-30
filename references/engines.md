@@ -133,7 +133,7 @@
 | **专业领域深检索**（金融/法律/医疗等垂直内容） | enhanced_search 或 tavily，配合 `site:` 限定权威域 | enhanced 权威召回有加成；site: 操作符直接精确限定 |
 | **大批量采集（>20 条）** | tavily `--count 20` + 查询变体轮换；中文源用 bailian/enhanced 轮换 | bailian/enhanced 固定 ≤10 条/次 |
 | **平台站内数据**（粉丝数/播放量等） | `platforms/` 适配器（现有 bilibili.py） | 站内数据搜索引擎拿不到二手准确的，直连平台接口 |
-| **深度研究（多跳问题）** | `deep_search.py`（自动 fuse 2 + 守门分档 + 缺口补搜） | 无需手动选引擎 |
+| **深度研究（多跳问题）** | 由 harness 编排：`search.py --fuse 2` 多轮 + `read_page.py` 深读 + 缺口补搜 | skill 只出检索/读页原语，拆解与写作由调用方负责 |
 | **需要正文/深读** | `--read N`（≤3）或 read_page.py 单独调用 | 四层降级，能过 Cloudflare |
 
 **预算纪律（通用）**：①tavily 额度留给官方页/英文/验证三类它不可替代的场景，免 key 引擎能答的别用它；②bailian 与 enhanced 同账号同返回结构，普通查询二选一，不同时 fuse（花两份钱买同一面）；③（sogou 已移除，原"凑数引擎"条目作废）。
@@ -184,7 +184,7 @@
 | 图搜图·百度识图 | ✅ **可用** | Playwright set_input_files 完整上传 → /ajax/picsimi 结构化 JSON（30 条相似图）；旧 upload API 撞 JS token 已绕过 |
 | 图搜图·Yandex | ⚠️ 弱 | 需梯子 + 上传入口改版（需交互定位）；保留降级 |
 | 图搜图·本地 | ✅ 稳定 | dhash（题图/文字）/ phash（照片） |
-| OCR | ✅ 三通道 | vl 视觉大模型（豆包默认，保真最高；⚠️ 输出有随机性，关键内容二次核对）/ easyocr / tesseract |
+| OCR | ✅ 两通道 | easyocr（默认，本地免费）/ tesseract（需系统二进制）；手写体与复杂排版交 harness 直接看图 |
 | 截图 | ✅ | --full/--selector/--wait/--width/批量；系统 Chrome |
 
 ## 智谱图像搜索 MCP（2026-09-27 接入实测）

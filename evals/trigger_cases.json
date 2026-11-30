@@ -63,8 +63,8 @@
       "category": "positive",
       "prompt": "帮我深度调研一下 2026 年新能源车市场，要带来源",
       "expected_trigger": true,
-      "expected_tool": "deep_search.py",
-      "reason": "多步研究、需要拆解和引用"
+      "expected_tool": "search.py+read_page.py",
+      "reason": "多步调研由 harness 编排，本 skill 提供检索与读页；深度调研仍应触发"
     },
     {
       "id": "pos-009",

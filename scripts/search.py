@@ -5,19 +5,19 @@
 用法:
   python search.py "查询词"                    # auto：config.engine_priority 顺序
   python search.py "查询词" --engine tavily,bing_html   # 指定引擎（按序）
-  python search.py "查询词" --count 20 --rerank          # 结果按查询相关度重排（DMXAPI向量）
+  python search.py "查询词" --count 20
   python search.py "查询词" --cross-verify 3 --engine bing_html,baidu_html,zhipu   # 共识检测
   python search.py "查询词" --days 7 --engine zhipu      # 原生时间过滤（zhipu/tavily 支持）
   python search.py "查询词" --deadline 10     # 首个引擎成功后再等 10s 就放弃慢引擎
   python search.py "查询词" --no-merge        # 关闭"同事件转载折叠"（默认开）
   python search.py "查询词" --no-ads           # 丢弃疑似招生广告/软文（默认只打标下沉）
   python search.py "查询词" --no-cache         # 跳过查询缓存（默认 TTL 6h，命中标 cache 字段）
-  python search.py "查询词" --embed                      # 结果附加向量（供后续聚类/去重）
 输出: JSON {run_id, query, engine_used, items:[{title,url,snippet,engine,engines,consensus,ad_suspect,
            other_sources,date_source}], relevant_count, warning, cross_verify, time_filter, ad_filter,
            quality_notes, cache, rescued_via, elapsed_ms, skipped}
        运行日志默认写用户级数据目录 runs_YYYYMM.jsonl（config.log_runs.dir 可改；enabled=false 可关）。
 依赖: engines.py + common.py + cache.py（requests/bs4；sqlite3 为标准库）
+说明: 结果相关度重排、向量化与深度调研编排由 harness（调用方 Agent）负责，本脚本只提供检索结果。
 """
 import argparse
 import json
@@ -100,8 +100,6 @@ def write_run_log(run_id, result, config, elapsed_ms, kind="search"):
             "elapsed_ms": elapsed_ms,
             "skipped": result.get("skipped"),
         }
-        if kind == "deep_search":
-            row["nodes"] = result.get("nodes")
         _append_jsonl(d / f"runs_{now.strftime('%Y%m')}.jsonl", row)
     except Exception:
         pass
@@ -696,7 +694,6 @@ def main():
     ap.add_argument("query")
     ap.add_argument("--engine", default="auto", help="逗号分隔引擎名或 auto")
     ap.add_argument("--count", type=int, default=None)
-    ap.add_argument("--rerank", action="store_true", help="按查询相关度重排（DMXAPI /v1/rerank 真端点，失败自动回退余弦）")
     ap.add_argument("--read", type=int, default=0, metavar="N", help="深读前N条结果正文（默认0=只给摘要）")
     ap.add_argument("--fuse", type=int, default=0, metavar="N", help="并发前N个可用引擎做RRF融合排序（推荐2-3，默认0=首个成功即停）")
     ap.add_argument("--cross-verify", nargs="?", const=0, type=int, default=None, metavar="N",
@@ -711,7 +708,6 @@ def main():
     ap.add_argument("--deadline", type=int, default=None, metavar="S",
                     help="并发搜索时，首个引擎成功后再等 S 秒即放弃剩余慢引擎（默认取 config.deadline_seconds，0=关）")
     ap.add_argument("--no-merge", action="store_true", help="关闭标题模糊去重合并（默认开：同事件多站转载折叠为一条+other_sources）")
-    ap.add_argument("--embed", action="store_true", help="输出附加向量（默认关闭）")
     ap.add_argument("--strict", action="store_true", help="只保留相关性 high 的结果（默认全保留仅打标）")
     ap.add_argument("--out", metavar="PATH", help="JSON 直接写入文件（UTF-8 无 BOM），避开 PowerShell 管道编码问题；- 表示 stdout")
     ap.add_argument("--trace-id", help="调用方链路 ID（缺省=run_id；也可用 AWS_TRACE_ID）")
@@ -746,12 +742,12 @@ def main():
         cv_n = max(cv_n, 2)  # 共识检测至少要比 2 家
     fuse_n = max(args.fuse or 0, cv_n or 0)
 
-    # ---- 查询缓存（整结果级；命中直接回，省 paid 按次费 + 免重跑 --read/--rerank）----
+    # ---- 查询缓存（整结果级；命中直接回，省 paid 按次费 + 免重跑 --read）----
     from cache import key as ckey, get as cget, put as cput
     cfg_fp = ckey(json.dumps({k: v for k, v in config.items() if k != "api_keys"},
                              sort_keys=True, ensure_ascii=False))
     ck = ckey("search", args.query, ",".join(order), count, fuse_n, cv_n,
-              args.days, args.no_ads, args.rerank, args.embed, args.strict, args.read,
+              args.days, args.no_ads, args.strict, args.read,
               args.no_merge, args.no_relevance_rescue, deadline, cfg_fp)
     if not args.no_cache:
         hit = cget(ck, config)
@@ -894,15 +890,6 @@ def main():
                     it["read_error"] = str(e)[:80]
         except Exception as e:
             skipped.append(f"read: {type(e).__name__} {str(e)[:80]}")
-
-    if args.rerank or args.embed:
-        try:
-            from embed_results import annotate
-            items, notes = annotate(items, query=args.query, config=config,
-                                    do_rerank=args.rerank, do_embed=args.embed)
-            skipped.extend(notes)
-        except Exception as e:
-            skipped.append(f"embed/rerank: {type(e).__name__} {str(e)[:100]}")
 
     result = {"run_id": run_id, **ctx, "query": args.query, "engine_used": used,
               "served_by": served_by,

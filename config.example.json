@@ -36,10 +36,6 @@
   "vpn_engines": [
     "ddg_html"
   ],
-  "dmxapi": {
-    "base_url": "https://api.deepseek.com/v1",
-    "key_source": "env:DEEPSEEK_API_KEY 或 secrets.json 的 deepseek 键（运行时读取，不落盘）"
-  },
   "tavily": {
     "api_base": "https://api.tavily.com",
     "search_depth": "basic",
@@ -70,19 +66,6 @@
     "path": "",
     "_说明": "查询结果缓存（sqlite；默认用户级数据目录：Windows %LOCALAPPDATA%\\advanced-web-search\\cache.db、*nix ~/.cache/advanced-web-search/cache.db；path 可指到任意位置，如 skill 根 cache.db）。命中时输出带 cache{hit,age_minutes} 元信息，时效敏感查询请 --no-cache 或调小 ttl_hours；空结果不缓存"
   },
-  "embed": {
-    "enabled": false,
-    "model": "text-embedding-3-large",
-    "fallback_model": "Qwen/Qwen3-Embedding-8B",
-    "batch": 50,
-    "_说明": "效果优先：3-large 为 OpenAI 旗舰 3072 维（0.65元/M）；中文备选 Qwen3-Embedding-8B（0.28元/M）"
-  },
-  "rerank": {
-    "enabled": false,
-    "model": "qwen3-rerank",
-    "topk": 20,
-    "_说明": "效果优先：qwen3-rerank（0.5元/M）；/v1/rerank 真端点 2026-09-12 实测 200（0.61/0.47/0.10），端点失败自动回退 embedding 余弦重排"
-  },
   "image_engines": [
     "zhipu_image",
     "baidu_image",
@@ -111,20 +94,7 @@
     },
     "_说明": "智谱 MCP broker（用 secrets.json 的 zhipu key，无需另注册）。已接入服务：wiki=Wikimedia 百科词条（tool wikipediaSearch，0.01元/次）；image-search=图像搜索 5 工具（search_image 文搜图 / image_search_with_image 反向图搜 / text_search_with_image 图出处 / image_zoom_in_search_tool 区域放大）。均按次计费 0.01 元/次"
   },
-  "deep_search": {
-    "planner_model": "deepseek-flash",
-    "writer_model": "deepseek-flash",
-    "max_llm_calls": 4,
-    "max_engine_calls": 12,
-    "rounds": 2,
-    "fuse": 2,
-    "_说明": "fuse=每节点并发搜索引擎数（RRF 融合+守门分档）；planner/writer 模型按可用的 OpenAI 兼容端点改"
-  },
   "block_domains": [],
-  "ocr": {
-    "vl_model": "Doubao-1.5-vision-pro-32k",
-    "_说明": "vl=视觉大模型通道默认模型（2026-08 实测转录保真第一）；easyocr 为本地免费兜底"
-  },
   "zhipu": {
     "search_engine": "search_std",
     "api_base": "https://open.bigmodel.cn/api/paas/v4/web_search",

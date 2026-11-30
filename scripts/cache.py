@@ -3,7 +3,7 @@
 r"""查询结果缓存（sqlite，默认 TTL 6 小时）。
 
 用途:
-  省 paid 引擎的按次费用 + 同题重复查询免重跑 --read/--rerank 等重后处理。
+  省 paid 引擎的按次费用 + 同题重复查询免重跑 --read 等重后处理。
   缓存整个 search.py 的输出 JSON（含 consensus/ad_filter 等标注）。
 用法（search.py 已接线，一般不直接调）:
   from cache import key, get, put

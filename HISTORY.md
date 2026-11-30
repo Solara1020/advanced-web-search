@@ -169,6 +169,23 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 版本号从 v3.3.1 走到 v3.4.0：不是功能长胖，是让它在真实机器、真实终端、
 真实站点上少摔几跤。
 
+## v3.7.2（2026-11-30）
+
+架构减法：**skill 不再持有任何 LLM key、不再直接调用大模型**，需 LLM 的环节全部交给 harness（调用方 Agent）。
+
+- 移除 `deep_search.py`（Planner/Writer/节点结论）与 `embed_results.py`（embedding + rerank），
+  旧代码归档到本地 `dev/legacy/`，仓库中删除；`search.py` 同步去掉 `--rerank` / `--embed`。
+- `ocr_image.py` 去掉视觉大模型 `vl` 通道，只保留 easyocr（默认）/ tesseract 两路本地 OCR；
+  手写体/公式/复杂排版由 harness 直接看图完成。
+- `common.py` 删除 `DMXAPI_DEFAULT`、`dmxapi_key()`、`.zcode` 凭证兜底与相关说明；
+  `config.json` / `config.example.json` / `references/config.md` 清除 `dmxapi`、`deep_search`、
+  `embed`、`rerank`、`ocr.vl_model` 段；`check_docs.py` 白名单同步缩减。
+- 文档口径统一为“skill 出确定性工具（检索/读页/本地 OCR/B 站数据），LLM 编排与写作由 harness 负责”；
+  触发样本 pos-008（深度调研）改判为 `search.py+read_page.py`。
+
+理由：编排层需要模型选择、上下文管理、预算与重试，这些本来就在 harness 手里；skill 再持一份 key
+只会造成凭证分散、行为与模型版本耦合。减法之后 skill 的边界清晰：给一次调用一个确定结果。
+
 ## v3.7.1（2026-11-30）
 
 反爬墙专项审查后的“简单部分”，目标是**少撞墙、撞墙后能识别并降级**，不做验证码破解/指纹伪造：

@@ -5,7 +5,7 @@
 用法:
   python scripts/check_docs.py          # 在 skill 根目录跑；一致 exit 0，不一致 exit 1
 依赖: 仅标准库。
-背景: 2026-09 实锤过一次漂移（deep_search 模型名 config 改了、SKILL.md 样例漂了 16 天没人发现）。
+背景: 2026-09 实锤过一次漂移（config 里的关键字段改了、SKILL.md 样例漂了 16 天没人发现）。
       本脚本把"关键字段"作为白名单逐一比对；样例带 // 注释，解析前先按字符串感知方式剥注释。
 范围: 只比白名单字段（不全文比对，避免注释/排版差异误报）。
 """
@@ -22,7 +22,6 @@ KEYS = [
     "cross_verify.engines", "cross_verify.title_overlap",
     "ad_filter.enabled", "ad_filter.min_signals",
     "cache.enabled", "cache.ttl_hours",
-    "deep_search.planner_model", "deep_search.writer_model",
     "zhipu.search_engine",
     "log_runs.enabled", "dedupe.enabled", "dedupe.title_threshold",
     "rescue.enabled", "deadline_seconds",
