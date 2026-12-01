@@ -55,10 +55,39 @@ flowchart TB
 
 ## 安装
 
-它是 skill，不是双击运行的软件：装进支持 Agent Skills 的助手目录，助手自己会去拿工具。以 `~/.agents/skills/` 为例：
+它是 skill，不是双击运行的软件：把目录放进 agent 的约定路径，助手自己就会去拿工具。
+
+**方式一：一条命令装遍本机所有 agent（推荐）**
+
+```bash
+git clone https://github.com/Solara1020/advanced-web-search.git
+cd advanced-web-search
+
+# Windows
+powershell -ExecutionPolicy Bypass -File install.ps1
+# macOS / Linux
+./install.sh
+```
+
+脚本会扫描本机，**只往已存在的 agent 目录里装**（`~/.agents/skills`、`~/.claude/skills`、`~/.zcode/skills`、`~/.trae(-cn)/skills`、`~/.qoder(-cn)/skills`、`~/.cursor/skills`、`~/.copilot/skills`、`~/.codex/skills`、`~/.config/opencode/skills` 等），不会给没装的软件凭空建目录。`-DryRun` / `--dry-run` 可先看它会装到哪儿，`-Only claude,zcode` / `--only claude,zcode` 可只装指定的。
+
+**方式二：npx（自动识别 68+ 个 agent）**
+
+```bash
+npx skills add Solara1020/advanced-web-search
+```
+
+这是 [vercel-labs/skills](https://github.com/vercel-labs/skills) 的通用安装器，也是 [skills.sh](https://www.skills.sh) 排行榜的上榜方式。⚠️ 它要从 GitHub clone，**国内网络需先配代理**，否则会卡在 `Failed to connect to github.com port 443`。
+
+**方式三：手动**
 
 ```bash
 git clone https://github.com/Solara1020/advanced-web-search.git ~/.agents/skills/advanced-web-search
+```
+
+依赖（三种方式通用）：
+
+```bash
 pip install requests beautifulsoup4 jieba
 ```
 

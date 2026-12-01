@@ -53,10 +53,39 @@ Orchestration, reranking, writing and reading handwriting are deliberately absen
 
 ## Install
 
-This is a skill, not an app you double-click. Put it in a skills directory your agent reads, and the agent picks the tools itself:
+This is a skill, not an app you double-click. Put the directory where your agent looks for skills, and the agent picks the tools itself.
+
+**Option 1 — install into every agent on this machine (recommended)**
+
+```bash
+git clone https://github.com/Solara1020/advanced-web-search.git
+cd advanced-web-search
+
+# Windows
+powershell -ExecutionPolicy Bypass -File install.ps1
+# macOS / Linux
+./install.sh
+```
+
+The script scans the machine and installs **only into agents that are actually present** (`~/.agents/skills`, `~/.claude/skills`, `~/.zcode/skills`, `~/.trae(-cn)/skills`, `~/.qoder(-cn)/skills`, `~/.cursor/skills`, `~/.copilot/skills`, `~/.codex/skills`, `~/.config/opencode/skills`, …). `-DryRun` / `--dry-run` previews the targets; `-Only claude,zcode` / `--only claude,zcode` narrows them.
+
+**Option 2 — npx (auto-detects 68+ agents)**
+
+```bash
+npx skills add Solara1020/advanced-web-search
+```
+
+That is the [vercel-labs/skills](https://github.com/vercel-labs/skills) installer and the way skills.sh ranks skills. It clones from GitHub, so behind the GFW you need a proxy or it fails on `Failed to connect to github.com port 443`.
+
+**Option 3 — manual**
 
 ```bash
 git clone https://github.com/Solara1020/advanced-web-search.git ~/.agents/skills/advanced-web-search
+```
+
+Dependencies (all options):
+
+```bash
 pip install requests beautifulsoup4 jieba
 ```
 
