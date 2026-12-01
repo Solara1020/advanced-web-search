@@ -95,7 +95,7 @@ bundle 的 `cordis.patch.yml` 里有两件事，都写在文件注释里：
 
 | | skill（`advanced-web-search`） | 本插件 |
 |---|---|---|
-| 面向 | 已装 Python 环境、需要全能力（9 引擎 / 正文提取 / 图搜 / OCR / 深度研究） | 任何 DSH 用户，只要 `web_search` 能用 |
+| 面向 | 已装 Python 环境、需要全能力（12 引擎 / 正文提取 / 图搜 / OCR） | 任何 DSH 用户，只要 `web_search` 能用 |
 | 依赖 | Python 3 + requests/bs4/jieba（增强层更多） | **零依赖**，纯 Node `fetch` |
 | 入口 | 模型读 SKILL.md 后自己跑脚本 | 注册进 `ctx.web`，由内置 `web_search` 工具调用 |
 
