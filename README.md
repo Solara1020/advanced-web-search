@@ -6,7 +6,7 @@
 
 **边界写死在这里：skill 只出确定性工具，不持有任何 LLM key。** 调研怎么拆、结果怎么重排、图片上的字怎么读，由调用方 Agent 自己决定；这个目录只负责"把这一枪打准"。
 
-![version](https://img.shields.io/badge/version-3.7.2-blue)
+![version](https://img.shields.io/badge/version-3.7.3-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![engines](https://img.shields.io/badge/search%20engines-12-brightgreen)
 ![python](https://img.shields.io/badge/python-3.x-blue)
@@ -196,7 +196,7 @@ python scripts/eval_trigger.py --results results.json   # 记分：召回 / 精�
 ## 版本与发布
 
 - 版本号 `vX.Y.Z`：`X.Y` 变更先与使用者确认，`Z` 补丁可自行推进。
-- 当前 **v3.7.2**：移除 skill 内全部 LLM key 与调用（深度调研、embedding/rerank、OCR 视觉通道移交 harness），只保留检索 / 读页 / 本地 OCR 等确定性能力。破坏性细节见 [releases/v3.7.2.md](releases/v3.7.2.md)。
+- 当前 **v3.7.3**：多 agent 一键安装脚本、OCR 语言名修复；文档全面重写（README 中英双版、HISTORY 重排、releases 改为 changelog 体例），ROADMAP 移出仓库。完整说明见 [releases/v3.7.3.md](releases/v3.7.3.md)。
 - 每个版本对应一个 git tag；变更说明先写进 `releases/`，发布到 GitHub Releases 前需确认。
 
 ## 关于作者

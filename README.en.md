@@ -6,7 +6,7 @@
 
 **The boundary is explicit: this skill ships deterministic tools and holds no LLM keys.** Decomposing research, reranking results and reading text off a photo belong to the calling agent. This directory only fires the shot.
 
-![version](https://img.shields.io/badge/version-3.7.2-blue)
+![version](https://img.shields.io/badge/version-3.7.3-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![engines](https://img.shields.io/badge/search%20engines-12-brightgreen)
 ![python](https://img.shields.io/badge/python-3.x-blue)
@@ -194,7 +194,7 @@ L1 answers one question only: should the skill have loaded for this prompt? Case
 ## Versioning
 
 - `vX.Y.Z`. Changes to `X.Y` are agreed with the maintainer first; `Z` patches ship on their own.
-- Current: **v3.7.2** — all LLM keys and calls removed from the skill (deep research, embedding/rerank and the OCR vision path moved to the harness). Breaking details in [releases/v3.7.2.md](releases/v3.7.2.md).
+- Current: **v3.7.3** — one-command multi-agent installer, OCR language-name fix, and a full documentation rewrite (bilingual README, reordered HISTORY, changelog-style releases); ROADMAP left the repo. Details in [releases/v3.7.3.md](releases/v3.7.3.md).
 - Every version gets a git tag; release notes are written into `releases/` first and published to GitHub Releases after confirmation.
 
 ## About

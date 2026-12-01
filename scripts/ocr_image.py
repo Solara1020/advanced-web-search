@@ -26,7 +26,11 @@ def ocr_easyocr(path, langs, detail=False):
 
 def ocr_tesseract(path, langs):
     import pytesseract
-    lang = "+".join(langs)
+    # --lang 默认用 easyocr 命名（ch_sim/en），tesseract 要 chi_sim/eng；
+    # 不映射时默认参数下这条通道必然报 "Error opening data file ...ch_sim.traineddata"
+    _map = {"ch_sim": "chi_sim", "ch_tra": "chi_tra", "en": "eng", "ja": "jpn",
+            "ko": "kor", "korean": "kor", "ru": "rus", "fr": "fra", "de": "deu"}
+    lang = "+".join(_map.get(x, x) for x in langs)
     return pytesseract.image_to_string(path, lang=lang)
 
 
