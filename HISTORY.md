@@ -1,13 +1,35 @@
 # HISTORY — 这个工具箱的完整历程
 
-> 前半段（起源与前身）来自作者的回忆，后半段（v1 之后）有开发日志逐条佐证。
-> 行文（主要是作者的话以外的部分）大部分由 AI 代笔，事实与取舍经作者审定。
-> 它不是一次写成的：从另一个平台的旧工作流迁移而来，跑不通，推倒重写，
-> 然后在一次次真实使用、踩坑与做减法里长成现在的样子。
+> 这里写的是**故事**：为什么这么改、踩了什么坑、哪一次失败改变了设计。逐版本的字段级变更记录在 [`releases/`](releases)，两者不重复。
+>
+> 前半段（起源与前身）来自作者的回忆，后半段（v1 之后）有开发日志逐条佐证。行文（作者的话以外的部分）大部分由 AI 代笔，事实与取舍经作者审定。
+>
+> 它不是一次写成的：从另一个平台的旧工作流迁移而来，跑不通，推倒重写，然后在一次次真实使用、踩坑与做减法里长成现在的样子。
+
+## 版本时间线
+
+| 版本 | 日期 | 主题 | 一句话 |
+|---|---|---|---|
+| 前身 | 2026-08 之前 | OpenClaw 旧工作流 | 引擎单、过滤法则、embedding/rerank 理念成形，迁移后跑不通 |
+| v1 | 2026-08-23 | 从零重写 | 免 key 四通道；SKILL.md + references + config 三层结构定型 |
+| v2 | 2026-08-30 | 多引擎与深度研究 | 八引擎池、梯子分流、密钥治理；Planner/Writer 调研框架 |
+| v2.1 | 2026-09-12 | 质量层 | rerank 真端点、jieba 分档、百度根治、StealthyFetcher、B 站适配器 |
+| — | 2026-09-13 | 通用化拐点 | 定位改为通用工具；四模态落地；"诚实降级"成为原则 |
+| v3 | 2026-09-22 | 智谱生态 | 智谱双引擎、文搜视频、图像搜索 MCP 接入 |
+| v3.1 | 2026-09-28 | 可信层 | MCP broker 通用层、共识检测、广告过滤、占榜告警 |
+| v3.2 | 2026-09-29 | 收尾定版 | 缓存、端点参数化、MIT、做减法到 9 引擎 |
+| — | 2026-09-30 | 开源 | 独立仓库首发 |
+| v3.3.x | 2026-10 | 第一位真实用户 | frontmatter 静默事故、数据目录搬家、仓库卫生 |
+| v3.4.0 | 2026-11-22 | 真实环境打磨 | 零相关救援、控制台编码、`--out`、正文主体识别 |
+| v3.5.0 | 2026-11-28 | 成本与可观测 | 免费额度扩三家、`route` 链路、成本护栏、CI |
+| v3.6.0 | 2026-11-28 | 多 Agent 可追溯 | trace 上下文、日志 schema v2、缓存 WAL |
+| v3.7.0 | 2026-11-28 | 规范合规 + 触发评测 | SKILL.md 瘦身到 4.5k tokens、L1 样本与记分器 |
+| v3.7.1 | 2026-11-30 | 反爬墙识别 | 重试分类、挑战页识别、B 站风控分类、上传校验 |
+| v3.7.2 | 2026-11-30 | LLM 依赖清零 | skill 不再持 LLM key，编排/重排/视觉转录归 harness |
 
 ## 起源 · 作者的话
 
-这个 skill 最早来源于我在本地虚拟机部署的 OpenClaw小龙虾。
+这个 skill 最早来源于我在本地虚拟机部署的 OpenClaw 小龙虾。
 当时不想配置繁琐的 API，就想在本地实现联网搜索。最早圈定的引擎单是
 **搜狗、百度、必应、谷歌和 DuckDuckGo**，并且那时候就搞了很多过滤法则——
 时间、来源、文件格式等等，大致都是在那个阶段完成的；也是那个时候，
@@ -31,7 +53,7 @@
 图像搜索、文本搜索，还有里面的 Wiki、搜狗引擎等等（可以去 BigModel 的
 MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能现在用处不大，最后放弃了。
 
-下面是一个大体的时间线。（以下内容大部分为ai代笔）
+（说明：deep-search 即后来的 `deep_search.py`，已于 v3.7.2 移出 skill，转而由调用方 harness 编排。下同。）
 
 ## 前身 · 旧工作流时期（2026 年 8 月下旬之前）
 
@@ -129,7 +151,7 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 
 独立仓库首发，MIT。
 
-## 开源之后 · v3.3.x（2026-10）
+## v3.3.x · 第一位真实用户（2026-10）
 
 开源带来了它最想要的东西：**真实的使用者**。一位在 DeepSeek Harness 上使用的用户
 做了一轮很专业的实测，提交了一份逐条取证的缺陷报告，这个工具箱因此经历了
@@ -150,7 +172,7 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 
 被真实使用是最好的打磨。
 
-## v3.4.0（2026-11-22）
+## v3.4.0 · 真实机器上的打磨（2026-11-22）
 
 第二位使用者的实测反馈，带来一次更贴近日常使用的打磨：
 
@@ -169,37 +191,48 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
 版本号从 v3.3.1 走到 v3.4.0：不是功能长胖，是让它在真实机器、真实终端、
 真实站点上少摔几跤。
 
-## v3.7.2（2026-11-30）
+## v3.5.0 · 成本与可观测（2026-11-28）
 
-架构减法：**skill 不再持有任何 LLM key、不再直接调用大模型**，需 LLM 的环节全部交给 harness（调用方 Agent）。
+看了 `dsh-grok-search` 的工程做法，借了三条约束，没有借它的 Rust/UI 重插件路线：
 
-- 移除 `deep_search.py`（Planner/Writer/节点结论）与 `embed_results.py`（embedding + rerank），
-  旧代码归档到本地 `dev/legacy/`，仓库中删除；`search.py` 同步去掉 `--rerank` / `--embed`。
-- `ocr_image.py` 去掉视觉大模型 `vl` 通道，只保留 easyocr（默认）/ tesseract 两路本地 OCR；
-  手写体/公式/复杂排版由 harness 直接看图完成。
-- `common.py` 删除 `DMXAPI_DEFAULT`、`dmxapi_key()`、`.zcode` 凭证兜底与相关说明；
-  `config.json` / `config.example.json` / `references/config.md` 清除 `dmxapi`、`deep_search`、
-  `embed`、`rerank`、`ocr.vl_model` 段；`check_docs.py` 白名单同步缩减。
-- 文档口径统一为“skill 出确定性工具（检索/读页/本地 OCR/B 站数据），LLM 编排与写作由 harness 负责”；
-  触发样本 pos-008（深度调研）改判为 `search.py+read_page.py`。
+- **免费额度引擎扩到三家**：Firecrawl（免 key，1000 credits/月≈500 次搜索）、
+  Exa（$10/月≈2500 次 Lite）、TinyFish（12000 次/天、30 次/分）。Tavily 仍是
+  1000 credits/月；Grok/xAI API 没有可依赖的免费档，没有引入。
+- **一条查询一条链路**：`route` 记录每个引擎的 ok/empty/error/skipped/abandoned、
+  耗时、结果数、最终贡献；`served_by` 回答"谁真正服务了这次查询"
+  （`engine_used` 只是"尝试过且返回过结果"）。
+- **成本护栏**：空结果救援与零相关救援默认只走免 key 引擎；付费引擎必须显式
+  配置 `rescue.engines` / `allow_paid`，不静默花钱。
+- **逐源体检与本地用量**：`check_engines.py` 把 missing_key / empty / error 分开报；
+  `usage.py` 只做本地计数，并明确写"本地计数≠服务商余额"。
+- **CI**：GitHub Actions 跑 frontmatter 闸门、文档一致性、密钥扫描、全脚本编译。
 
-理由：编排层需要模型选择、上下文管理、预算与重试，这些本来就在 harness 手里；skill 再持一份 key
-只会造成凭证分散、行为与模型版本耦合。减法之后 skill 的边界清晰：给一次调用一个确定结果。
+顺带修了 Bing 的单引擎预算：预热与搜索原先各给一份 timeout，最坏能把一个引擎
+拖到 30 秒；现在共用一份预算。
 
-## v3.7.1（2026-11-30）
+## v3.6.0 · 多 Agent 可追溯（2026-11-28）
 
-反爬墙专项审查后的“简单部分”，目标是**少撞墙、撞墙后能识别并降级**，不做验证码破解/指纹伪造：
+按《Agent Skill 开发与设计研究报告》复盘后，把"多 Agent 可追溯"补齐，但不引入异步日志/外部 tracing：
 
-- `_get` 只对超时/连接错误/5xx/429 重试；403/404/401 直接报错；429 尊重 `Retry-After`（上限 10s），重试带抖动。
-- Bing / DuckDuckGo 挑战页（Just a moment、unusual traffic、人机验证、anomaly）识别为 `error`，不再当成“零结果”。
-- `read_page` 四层都识别挑战页；识别到就继续降级，不把挑战页正文当结果。
-- B 站 `-352/-412` 单独抛 `BiliRiskError`，提示冷却 5-10 分钟；`-404` 不再触发 Playwright 兜底。
-- 图搜图上传前校验文件（存在、非空、≤10MB、magic bytes）；图片/视频下载带来源页 Referer。
-- **没做**：主机级共享冷却/熔断、`blocked` 一等状态、`trust_env=False` 代理分流——这些是结构改造，留到 3.8。
+- **调用方上下文**：`search.py` / `deep_search.py` 新增 `--trace-id`、`--task-id`、`--actor`、
+  `--attempt`、`--parent-run-id`，并支持 `AWS_*` 环境变量；缺省 `trace_id=run_id`、
+  `actor=unknown`、`attempt=1`。上下文只做归属标识，不参与搜索逻辑。
+- **日志 schema v2**：新增 `trace_id/task_id/actor/attempt/parent_run_id/ts_iso/version/
+  warning/origin_run_id`；写入改为单行 `os.write + O_APPEND`，多进程并发不再用
+  `TextIOWrapper` 多次写。
+- **deep_search 可追踪**：顶层生成 run_id/trace_id，节点搜索把 `trace` 传给
+  `fetch_all_fused`；写一条 `kind=deep_search` 记录，`nodes` 给节点摘要、`route` 给节点级链路。
+- **P1**：`--fail-on-empty` 让 `total=0` 退出 3；SQLite 缓存启用 WAL + `busy_timeout`，
+  降低多 Agent 并发写锁冲突。
+- **规范修正**：按报告"技能目录不要放 README.md"，安装副本同步时移除 README；
+  仓库根保留 README 供 GitHub 使用。`check_docs.py` 增加 `name == 父目录名` 校验。
 
-## v3.7.0（2026-11-28）
+**仍未做**：SKILL.md 正文约 9.3k tokens（cl100k），高于报告建议的 5k 预算；需要单独一轮把
+config 样例/故障表拆到 `references/`，本轮不与 P0/P1 混做。
 
-按《Agent Skill 开发与设计研究报告》做“规范合规 + 触发评测”，不改搜索行为：
+## v3.7.0 · 规范合规 + 触发评测（2026-11-28）
+
+按《Agent Skill 开发与设计研究报告》做"规范合规 + 触发评测"，不改搜索行为：
 
 - **SKILL.md 瘦身**：9.3k → 4.5k tokens（cl100k）。config 样例/依赖/密钥迁入
   `references/config.md`；失败表并入 `references/troubleshooting.md`；B 站/三模态/
@@ -212,54 +245,44 @@ MCP 广场自行看看）。本来还想引入 AMiner 学术搜索，但可能�
   `eval_trigger.py --json`。
 - **安装副本**：按规范移除 README 与 TROUBLESHOOTING，技能目录只留 SKILL.md +
   scripts + references + evals。
-- **Release 说明**：准备在 `releases/`，发布到 GitHub Releases 前需用户确认。
 
 **没做**：L2/L4-L7 的完整评测体系；L1 的实际模型跑分（需要 Agent 会话，不能由脚本代跑）。
 
-## v3.6.0（2026-11-28）
+## v3.7.1 · 反爬墙识别与请求礼貌化（2026-11-30）
 
-按《Agent Skill 开发与设计研究报告》复盘后，把“多 Agent 可追溯”补齐，但不引入异步日志/外部 tracing：
+反爬墙专项审查后的"简单部分"，目标是**少撞墙、撞墙后能识别并降级**，不做验证码破解/指纹伪造：
 
-- **调用方上下文**：`search.py` / `deep_search.py` 新增 `--trace-id`、`--task-id`、`--actor`、
-  `--attempt`、`--parent-run-id`，并支持 `AWS_*` 环境变量；缺省 `trace_id=run_id`、
-  `actor=unknown`、`attempt=1`。上下文只做归属标识，不参与搜索逻辑。
-- **日志 schema v2**：新增 `trace_id/task_id/actor/attempt/parent_run_id/ts_iso/version/
-  warning/origin_run_id`；写入改为单行 `os.write + O_APPEND`，多进程并发不再用
-  `TextIOWrapper` 多次写。
-- **deep_search 可追踪**：顶层生成 run_id/trace_id，节点搜索把 `trace` 传给
-  `fetch_all_fused`；写一条 `kind=deep_search` 记录，`nodes` 给节点摘要、`route` 给节点级链路。
-- **P1**：`--fail-on-empty` 让 `total=0` 退出 3；SQLite 缓存启用 WAL + `busy_timeout`，
-  降低多 Agent 并发写锁冲突。
-- **规范修正**：按报告“技能目录不要放 README.md”，安装副本同步时移除 README；
-  仓库根保留 README 供 GitHub 使用。`check_docs.py` 增加 `name == 父目录名` 校验。
+- `_get` 只对超时/连接错误/5xx/429 重试；403/404/401 直接报错；429 尊重 `Retry-After`（上限 10s），重试带抖动。
+- Bing / DuckDuckGo 挑战页（Just a moment、unusual traffic、人机验证、anomaly）识别为 `error`，不再当成"零结果"。
+- `read_page` 四层都识别挑战页；识别到就继续降级，不把挑战页正文当结果。
+- B 站 `-352/-412` 单独抛 `BiliRiskError`，提示冷却 5-10 分钟；`-404` 不再触发 Playwright 兜底。
+- 图搜图上传前校验文件（存在、非空、≤10MB、magic bytes）；图片/视频下载带来源页 Referer。
+- **没做**：主机级共享冷却/熔断、`blocked` 一等状态、`trust_env=False` 代理分流——这些是结构改造，留到 3.8。
 
-**仍未做**：SKILL.md 正文约 9.3k tokens（cl100k），高于报告建议的 5k 预算；需要单独一轮把
-config 样例/故障表拆到 `references/`，本轮不与 P0/P1 混做。
+## v3.7.2 · LLM 依赖清零（2026-11-30）
 
-## v3.5.0（2026-11-28）
+架构减法：**skill 不再持有任何 LLM key、不再直接调用大模型**，需 LLM 的环节全部交给 harness（调用方 Agent）。
 
-看了 `dsh-grok-search` 的工程做法，借了三条约束，没有借它的 Rust/UI 重插件路线：
+- 移除 `deep_search.py`（Planner/Writer/节点结论）与 `embed_results.py`（embedding + rerank），
+  旧代码归档到本地 `dev/legacy/`，仓库中删除；`search.py` 同步去掉 `--rerank` / `--embed`。
+- `ocr_image.py` 去掉视觉大模型 `vl` 通道，只保留 easyocr（默认）/ tesseract 两路本地 OCR；
+  手写体/公式/复杂排版由 harness 直接看图完成。
+- `common.py` 删除 `DMXAPI_DEFAULT`、`dmxapi_key()`、`.zcode` 凭证兜底与相关说明；
+  `config.json` / `config.example.json` / `references/config.md` 清除 `dmxapi`、`deep_search`、
+  `embed`、`rerank`、`ocr.vl_model` 段；`check_docs.py` 白名单同步缩减。
+- 文档口径统一为"skill 出确定性工具（检索/读页/本地 OCR/B 站数据），LLM 编排与写作由 harness 负责"；
+  触发样本 pos-008（深度调研）改判为 `search.py+read_page.py`。
 
-- **免费额度引擎扩到三家**：Firecrawl（免 key，1000 credits/月≈500 次搜索）、
-  Exa（$10/月≈2500 次 Lite）、TinyFish（12000 次/天、30 次/分）。Tavily 仍是
-  1000 credits/月；Grok/xAI API 没有可依赖的免费档，没有引入。
-- **一条查询一条链路**：`route` 记录每个引擎的 ok/empty/error/skipped/abandoned、
-  耗时、结果数、最终贡献；`served_by` 回答“谁真正服务了这次查询”
-  （`engine_used` 只是“尝试过且返回过结果”）。
-- **成本护栏**：空结果救援与零相关救援默认只走免 key 引擎；付费引擎必须显式
-  配置 `rescue.engines` / `allow_paid`，不静默花钱。
-- **逐源体检与本地用量**：`check_engines.py` 把 missing_key / empty / error 分开报；
-  `usage.py` 只做本地计数，并明确写“本地计数≠服务商余额”。
-- **CI**：GitHub Actions 跑 frontmatter 闸门、文档一致性、密钥扫描、全脚本编译。
+理由：编排层需要模型选择、上下文管理、预算与重试，这些本来就在 harness 手里；skill 再持一份 key
+只会造成凭证分散、行为与模型版本耦合。减法之后 skill 的边界清晰：给一次调用一个确定结果。
 
-顺带修了 Bing 的单引擎预算：预热与搜索原先各给一份 timeout，最坏能把一个引擎
-拖到 30 秒；现在共用一份预算。
+---
 
 回头看，这个工具箱走了一条"合流"的路：小龙虾上的那个 local 搜索（名字从第一天起
 就叫 advanced-web-search），和后来用 API 的那支百炼搜索，最终并成了同一个项目；
 OpenClaw 时期的过滤法则与 embedding/rerank 理念，在每一代重写里都还看得见影子。
 
 完整的私有开发日志不随仓库公开；这里写下的，是工具自己的故事。
-从"跑不通的旧脚本"到九引擎工具箱，它的每一次失败都被写进了文档——
+从"跑不通的旧脚本"到多引擎工具箱，它的每一次失败都被写进了文档——
 如果要说这个工具最大的功能是什么，其实是**诚实**：查得到就给来源，
 查不到就明说，坏了告诉你为什么。

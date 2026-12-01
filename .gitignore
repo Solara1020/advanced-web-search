@@ -25,6 +25,9 @@ logs/
 # 开发内部资料（交接文档、决策档案、旧备份，不对外）
 dev/
 
+# 版本路线规划（本地维护，不发布到仓库）
+ROADMAP.md
+
 # Node 依赖（dsh-plugin 为零依赖，仅防误提交）
 node_modules/
 
