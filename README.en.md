@@ -6,6 +6,8 @@
 
 **The boundary is explicit: this skill ships deterministic tools and holds no LLM keys.** Decomposing research, reranking results and reading text off a photo belong to the calling agent. This directory only fires the shot.
 
+![A real search: bing returns an off-topic page, baidu saves it, and the tool reports served_by](assets/demo.gif)
+
 ![version](https://img.shields.io/badge/version-3.7.3-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![engines](https://img.shields.io/badge/search%20engines-12-brightgreen)

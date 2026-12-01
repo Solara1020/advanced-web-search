@@ -6,6 +6,8 @@
 
 **边界写死在这里：skill 只出确定性工具，不持有任何 LLM key。** 调研怎么拆、结果怎么重排、图片上的字怎么读，由调用方 Agent 自己决定；这个目录只负责"把这一枪打准"。
 
+![一次真实搜索：bing 整页跑题，百度救回，工具标出 served_by](assets/demo.gif)
+
 ![version](https://img.shields.io/badge/version-3.7.3-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![engines](https://img.shields.io/badge/search%20engines-12-brightgreen)
